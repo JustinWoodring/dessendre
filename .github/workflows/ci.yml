@@ -1,0 +1,41 @@
+name: Dessendre CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parlour:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: node --test tools/test_markdown.js
+      - name: Scaffold, bake, build, and audit the Parlour
+        shell: bash
+        run: |
+          python -m pip install -r tools/requirements.txt
+          git clone --depth 1 --branch 6.0.13 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.13
+          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.13
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          tools/new_world.sh "$RUNNER_TEMP/parlour"
+          tools/lint.sh "$RUNNER_TEMP/parlour"
+          tools/export.sh "$RUNNER_TEMP/parlour" "$RUNNER_TEMP/parlour-site"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parlour-site
+          path: ${{ runner.temp }}/parlour-site/
+          if-no-files-found: error

@@ -1,0 +1,17 @@
+# The Parlour — a Dessendre world
+
+The smallest world the engine builds, and the shape of every one. One room, a fire, a table, a chair, a
+candle, a shelf of books and one page to read. Nothing is downloaded: every surface is drawn in
+`src/world.cpp`.
+
+```bash
+./build.sh                                          # bakes on the first run, then builds .build/web
+python3 -m http.server 8099 --directory .build/web    # → http://localhost:8099
+../tools/lint.sh . --plan        # from the engine's template/ directory
+```
+
+Read `src/world.cpp` top to bottom: the room's numbers, the materials, the house as one mesh, the lights,
+what moves, the content, the verbs, and the `World` the runtime is handed. `content/curator.md` is the guide;
+`content/journals/*.md` is the shelf; `world.yaml` supplies the page's guide and audio settings.
+
+To start a world of your own, run `tools/new_world.sh ~/Projects/my-world` from the Dessendre checkout.

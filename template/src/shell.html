@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Parlour — a Dessendre world</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{ --gold:#c9a86a; --gold-dim:#8a7345; --paper:#e9dfc8; --plum:#171225; --deep:#0d0a14; }
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:var(--paper);}
+#canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;cursor:crosshair;}
+.cinzel{font-family:"Cinzel",serif;} .fell{font-family:"IM Fell English",serif;} .garamond{font-family:"Cormorant Garamond",serif;}
+
+/* ---------- the hud: a brand, the room's name, the crosshair, a prompt on hover ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;}
+#brand{position:absolute;top:22px;left:30px;font-family:"Cinzel",serif;font-weight:700;font-size:14px;letter-spacing:.42em;color:rgba(201,168,106,.78);text-shadow:0 1px 8px rgba(0,0,0,.8);}
+#brand small{display:block;font-size:9px;letter-spacing:.3em;color:rgba(201,168,106,.45);margin-top:4px;font-weight:400;}
+#zone{position:absolute;top:24px;left:50%;transform:translateX(-50%);font-family:"Cinzel",serif;font-size:11px;letter-spacing:.42em;color:rgba(201,168,106,.75);text-shadow:0 1px 6px rgba(0,0,0,.9);opacity:0;transition:opacity 1.6s;}
+#zone.show{opacity:1; transition:opacity .5s;}
+#crosshair{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:rgba(233,223,200,.75);box-shadow:0 0 6px rgba(0,0,0,.9);transition:transform .15s, background .15s;}
+#crosshair.hot{transform:scale(1.9);background:var(--gold);}
+#prompt{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);font-family:"Cinzel",serif;font-size:13px;letter-spacing:.2em;color:#e9dfc8;text-shadow:0 1px 6px #000;display:none;padding:10px 26px;border:1px solid rgba(201,168,106,.4);background:rgba(23,18,37,.55);backdrop-filter:blur(3px);white-space:nowrap;}
+#prompt b{color:var(--gold);}
+#toast{position:absolute;left:50%;top:15%;transform:translateX(-50%);font-family:"IM Fell English",serif;font-size:17px;font-style:italic;color:#efe6cf;text-shadow:0 1px 6px #000;opacity:0;transition:opacity .4s;padding:12px 30px;background:rgba(23,18,37,.5);border:1px solid rgba(201,168,106,.25);white-space:nowrap;}
+#toast.show{opacity:1;}
+
+/* ---------- the menu over the live camp ---------- */
+#menu{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:flex-start;background:linear-gradient(90deg, rgba(13,10,20,.86) 0%, rgba(13,10,20,.6) 38%, rgba(13,10,20,0) 70%);}
+#menuCard{margin-left:7vw;max-width:440px;padding:46px 48px 38px;border:1px solid rgba(201,168,106,.5);outline:1px solid rgba(201,168,106,.16);outline-offset:6px;background:linear-gradient(160deg, rgba(23,18,37,.92), rgba(13,10,20,.94));box-shadow:0 24px 70px rgba(0,0,0,.65);}
+#mKicker{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.5em;color:rgba(201,168,106,.6);}
+#mTitle{font-family:"Cinzel",serif;font-weight:700;font-size:34px;letter-spacing:.26em;margin:14px 0 6px;color:#e9dfc8;}
+#mSub{font-family:"IM Fell English",serif;font-style:italic;font-size:19px;color:#c9a86a;}
+#mWho{font-family:"Cormorant Garamond",serif;font-size:17px;line-height:1.5;margin:22px 0 26px;color:rgba(233,223,200,.8);}
+#enterBtn{font-family:"Cinzel",serif;font-size:13px;letter-spacing:.3em;padding:14px 30px;color:var(--plum);background:linear-gradient(180deg,#d7bb85,#b8974e);border:0;cursor:pointer;box-shadow:0 6px 24px rgba(201,168,106,.25);transition:transform .15s, box-shadow .15s;}
+#enterBtn:hover{transform:translateY(-1px);box-shadow:0 10px 30px rgba(201,168,106,.4);}
+#mLegend{font-family:"Cormorant Garamond",serif;font-size:15px;line-height:1.75;margin:24px 0 18px;color:rgba(233,223,200,.65);}
+#mLegend b{color:rgba(201,168,106,.9);font-weight:600;letter-spacing:.06em;}
+#mToggles{display:flex;gap:10px;flex-wrap:wrap;}
+.tgl{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.24em;padding:9px 14px;color:rgba(233,223,200,.6);background:transparent;border:1px solid rgba(201,168,106,.25);cursor:pointer;transition:all .2s;}
+.tgl.on{color:#e9dfc8;border-color:rgba(201,168,106,.6);}
+#mLLM{font-family:"IM Fell English",serif;font-size:13px;font-style:italic;margin-top:16px;color:rgba(201,168,106,.55);}
+
+/* ---------- the boot veil ---------- */
+#boot{position:fixed;inset:0;z-index:50;background:#0d0a14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;}
+#boot .cinzel{font-size:16px;letter-spacing:.5em;color:rgba(201,168,106,.85);}
+#bootBar{width:220px;height:2px;background:rgba(201,168,106,.15);}
+#bootFill{width:0%;height:100%;background:#c9a86a;transition:width .3s;}
+#bootSub{font-family:"IM Fell English",serif;font-style:italic;font-size:14px;color:rgba(233,223,200,.5);}
+{{{ CSS }}}
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="return false"></canvas>
+<div id="hud">
+  <div id="brand">THE PARLOUR<small>A DESSENDRE WORLD</small></div>
+  <div id="zone"></div>
+  <div id="crosshair"></div>
+  <div id="prompt"></div>
+  <div id="toast"></div>
+</div>
+
+<div id="menu">
+  <div id="menuCard">
+    <div id="mKicker">A ROOM, LIT FOR ONE VISITOR</div>
+    <div id="mTitle">THE PARLOUR</div>
+    <div id="mSub">the fire is lit, the chair is yours</div>
+    <div id="mWho">One room built with Dessendre: a fire, a candle, a shelf of books and one page to read. The Host keeps it — he will read to you, and answer what the room holds.</div>
+    <button id="enterBtn">ENTER THE PARLOUR</button>
+    <div id="mLegend"><b>Click</b> take the view &nbsp;·&nbsp; <b>W A S D</b> walk, <b>Shift</b> run &nbsp;·&nbsp; <b>E</b> touch what you face<br>
+      <b>C</b> the Host &nbsp;·&nbsp; <b>T</b> voice &nbsp;·&nbsp; <b>M</b> gramophone &nbsp;·&nbsp; <b>L</b> lite mode for a slow machine &nbsp;·&nbsp; <b>Esc</b> close, or let go of the view</div>
+    <div id="mToggles">
+      <button class="tgl" id="tglVoice">VOICE: OFF</button>
+      <button class="tgl on" id="tglMusic">LO-FI MUSIC: ON</button>
+      <button class="tgl" id="tglLite">LITE MODE: OFF</button>
+    </div>
+    <div id="mLLM">Optional voice and generated answers use LFM3-Omni-2B on your device with WebGPU (about 1.6 GB on first use). Subtitles and the clerk work without it.</div>
+  </div>
+</div>
+
+<div id="boot">
+  <div class="cinzel">THE ATELIER</div>
+  <div id="bootBar"><div id="bootFill"></div></div>
+  <div id="bootSub">lighting the lamps…</div>
+</div>
+
+{{{ CONFIG }}}
+{{{ JS }}}
+{{{ SCRIPT }}}
+</body>
+</html>

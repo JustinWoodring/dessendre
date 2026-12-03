@@ -1,0 +1,74 @@
+/* curator.css — the subtitle bar at the foot of the screen and the ask panel (both built by 20_curator.js) */
+
+/* ---------- subtitles: name, line ---------- */
+#subtitle{position:fixed;left:50%;bottom:calc(9% + 58px);z-index:21;width:min(800px,86vw);margin:0;
+  padding:18px 60px 20px;text-align:center;pointer-events:none;opacity:0;transform:translate(-50%,8px);
+  transition:opacity .3s ease,transform .3s ease;cursor:default;
+  background:linear-gradient(90deg,transparent,rgba(13,10,20,.82) 9%,rgba(13,10,20,.82) 91%,transparent);}
+#subtitle.show{opacity:1;transform:translate(-50%,0);}
+#subtitle.hidden{opacity:0;}
+#subtitle .sub-name{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:7px;
+  font-family:"Cinzel",serif;font-size:12px;font-weight:600;letter-spacing:.3em;color:var(--gold);
+  text-shadow:0 1px 6px #000;}
+#subtitle .sub-name::before,#subtitle .sub-name::after{content:"";height:1px;width:46px;background:linear-gradient(90deg,transparent,var(--gold-dim));}
+#subtitle .sub-name::after{background:linear-gradient(90deg,var(--gold-dim),transparent);}
+#subtitle .sub-text{font-family:"Cormorant Garamond",serif;font-size:23px;line-height:1.4;color:#efe6cf;
+  text-shadow:0 2px 10px rgba(0,0,0,.9),0 0 2px #000;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
+#subtitle.sys .sub-text{font-family:"IM Fell English",serif;font-style:italic;font-size:19px;color:rgba(201,168,106,.9);}
+#subtitle.you .sub-text{font-style:italic;color:#c9d3dc;}
+#subtitle.typing .sub-text{color:rgba(233,223,200,.6);animation:sub-breathe 1.4s ease-in-out infinite;}
+@keyframes sub-breathe{0%,100%{opacity:.35}50%{opacity:1}}
+#subtitle .sub-more{display:none;margin-top:9px;font-family:"Cinzel",serif;font-size:10px;letter-spacing:.28em;
+  color:var(--gold-dim);text-shadow:0 1px 6px #000;}
+#subtitle.more{pointer-events:auto;cursor:pointer;}
+#subtitle.more .sub-more{display:block;}
+#subtitle.more:hover .sub-more{color:var(--gold);}
+
+/* ---------- the ask panel: transcript, three questions, the input line ---------- */
+#chat{position:fixed;left:50%;bottom:5.5%;z-index:22;width:min(720px,92vw);max-height:76vh;margin:0;
+  display:flex;flex-direction:column;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,10px);
+  transition:opacity .25s ease,transform .25s ease,visibility 0s linear .25s;color:#e9dfc8;
+  background:linear-gradient(160deg,rgba(23,18,37,.985),rgba(13,10,20,.995));
+  border:1px solid rgba(201,168,106,.5);outline:1px solid rgba(201,168,106,.16);outline-offset:5px;
+  box-shadow:0 30px 80px rgba(0,0,0,.7);}
+#chat.open{opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto;transition:opacity .25s ease,transform .25s ease;}
+#chat .ask-head{display:flex;align-items:center;gap:14px;padding:13px 18px 8px 20px;}
+#chat .ask-title{font-family:"Cinzel",serif;font-size:12px;font-weight:600;letter-spacing:.32em;color:var(--gold);}
+#chat .ask-chip{margin-left:auto;padding:5px 10px 4px;border:1px solid rgba(201,168,106,.25);
+  font-family:"Cinzel",serif;font-size:9px;letter-spacing:.2em;color:rgba(233,223,200,.5);white-space:nowrap;}
+#chat .ask-chip.loading{color:var(--gold);border-color:rgba(201,168,106,.6);animation:ask-pulse 1.6s ease-in-out infinite;}
+#chat .ask-chip.ready{color:var(--gold);border-color:rgba(201,168,106,.6);}
+#chat .ask-chip.offline{color:var(--rose);border-color:rgba(138,85,96,.6);}
+@keyframes ask-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+#chat .ask-x{margin-left:4px;padding:4px 6px;border:0;background:transparent;cursor:pointer;color:rgba(233,223,200,.55);
+  font-family:"Cinzel",serif;font-size:13px;line-height:1;transition:color .15s;}
+#chat .ask-x:hover{color:var(--gold);}
+#chat .ask-hint{padding:0 20px 8px;font-family:"IM Fell English",serif;font-style:italic;font-size:14px;color:rgba(233,223,200,.55);}
+#chat .ask-log{flex:0 1 auto;min-height:0;max-height:34vh;overflow-y:auto;padding:4px 20px 10px;
+  scrollbar-width:thin;scrollbar-color:rgba(201,168,106,.3) transparent;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 18px);mask-image:linear-gradient(180deg,transparent,#000 18px);}
+#chat .ask-line{margin:0 0 11px;}
+#chat .ask-who{display:block;margin-bottom:2px;font-family:"Cinzel",serif;font-size:10px;font-weight:600;letter-spacing:.26em;color:var(--gold);}
+#chat .you .ask-who{color:#9fb0c0;}
+#chat .ask-txt{font-family:"Cormorant Garamond",serif;font-size:18px;line-height:1.45;color:rgba(233,223,200,.72);}
+#chat .you .ask-txt{font-style:italic;color:#b9c4cf;}
+#chat .sys .ask-txt{font-family:"IM Fell English",serif;font-style:italic;font-size:15px;color:rgba(201,168,106,.7);}
+#chat .last .ask-txt{font-size:23px;line-height:1.4;font-style:normal;color:#efe6cf;text-shadow:0 2px 10px rgba(0,0,0,.9),0 0 2px #000;}
+#chat .last.you .ask-txt{font-style:italic;color:#d6dee5;}
+/* the “…” line while the answer is prepared */
+#chat .typing .ask-txt i{display:inline-block;width:5px;height:5px;margin:0 3px;border-radius:50%;background:var(--gold);
+  vertical-align:middle;animation:ask-dot 1.2s ease-in-out infinite;}
+#chat .typing .ask-txt i:nth-child(2){animation-delay:.2s;}
+#chat .typing .ask-txt i:nth-child(3){animation-delay:.4s;}
+@keyframes ask-dot{0%,100%{opacity:.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+#chat .ask-chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 10px;}
+#chat .ask-sug{font-family:"Cormorant Garamond",serif;font-size:16px;font-style:italic;color:var(--gold);
+  background:rgba(201,168,106,.06);border:1px solid rgba(201,168,106,.38);padding:6px 14px 5px;cursor:pointer;
+  transition:background .15s,border-color .15s,color .15s;}
+#chat .ask-sug:hover,#chat .ask-sug:focus-visible{background:rgba(201,168,106,.18);border-color:var(--gold);color:#efe6cf;outline:none;}
+#chat .ask-in{margin:0 20px 18px;padding:11px 14px 10px;color:#efe6cf;background:rgba(233,223,200,.05);
+  border:1px solid rgba(201,168,106,.35);font-family:"Cormorant Garamond",serif;font-size:19px;outline:none;
+  transition:border-color .15s,box-shadow .15s;}
+#chat .ask-in:focus{border-color:var(--gold);box-shadow:0 0 0 1px rgba(201,168,106,.25);}
+#chat .ask-in::placeholder{color:rgba(233,223,200,.42);font-style:italic;}

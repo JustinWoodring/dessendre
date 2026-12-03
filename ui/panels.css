@@ -1,0 +1,102 @@
+/* panels.css — the examine lightbox and the end card (built by 30_examine.js) */
+
+/* a gilded button: the links that leave the house */
+.gilt-btn{display:inline-block;padding:9px 16px 8px;font-family:"Cinzel",serif;font-size:11px;font-weight:600;letter-spacing:.2em;
+  color:var(--gold);text-decoration:none;background:rgba(201,168,106,.08);border:1px solid rgba(201,168,106,.55);cursor:pointer;
+  transition:background .15s,color .15s,box-shadow .15s;}
+.gilt-btn:hover,.gilt-btn:focus-visible{background:rgba(201,168,106,.22);color:#fff3d6;box-shadow:0 0 18px rgba(201,168,106,.25);outline:none;}
+
+/* ---------- the lightbox ---------- */
+.lightbox{position:fixed;inset:0;z-index:23;display:flex;align-items:center;justify-content:center;padding:3vh 3vw;
+  background:rgba(13,10,20,.88);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+  opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s ease,visibility 0s linear .35s;}
+.lightbox.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .35s ease;}
+.lb-plate{position:relative;transform:translateY(10px);transition:transform .35s ease;color:#e9dfc8;
+  background:linear-gradient(160deg,rgba(23,18,37,.97),rgba(13,10,20,.98));
+  border:1px solid rgba(201,168,106,.5);outline:1px solid rgba(201,168,106,.16);outline-offset:5px;
+  box-shadow:0 40px 100px rgba(0,0,0,.75);}
+.lightbox.open .lb-plate{transform:none;}
+.lb-x{position:absolute;top:10px;right:12px;z-index:2;width:28px;height:28px;padding:0;border:1px solid rgba(201,168,106,.3);border-radius:50%;
+  background:rgba(13,10,20,.6);color:rgba(233,223,200,.6);font-family:"Cinzel",serif;font-size:12px;line-height:1;cursor:pointer;transition:all .15s;}
+.lb-x:hover{color:#0d0a14;background:var(--gold);border-color:var(--gold);}
+
+#examine .ex-plate{display:flex;width:min(1180px,100%);max-height:94vh;}
+/* the object: velvet, a gilt frame, a brass plate */
+#examine .ex-fig{flex:0 0 46%;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0;padding:32px 26px 24px;
+  background:radial-gradient(ellipse at 50% 42%,rgba(201,168,106,.07),transparent 62%);}
+#examine .ex-frame{padding:2px;border:12px solid transparent;background:#0d0a14;box-shadow:0 20px 44px rgba(0,0,0,.7);
+  border-image:linear-gradient(135deg,#8a7345,#ecd9a4 16%,#a98a4b 34%,#f3e4b8 52%,#9b7c40 70%,#e2cd93 86%,#8a7345) 1;}
+#examine .ex-velvet{padding:18px;background:linear-gradient(160deg,#1d1021,#0b0812 58%,#140b18);
+  box-shadow:inset 0 0 30px rgba(0,0,0,.9),inset 0 0 0 1px rgba(201,168,106,.22);}
+#examine .ex-img{display:block;max-width:100%;max-height:50vh;width:auto;height:auto;box-shadow:0 8px 22px rgba(0,0,0,.65);}
+#examine .ex-void{display:none;}
+#examine.noimg .ex-img{display:none;}
+#examine.noimg .ex-void{display:block;width:440px;max-width:100%;height:44vh;}   /* a fixed preferred width: a percentage would collapse inside the shrink-to-fit frame */
+#examine .ex-brass{position:relative;margin-top:20px;padding:9px 30px 8px;min-width:62%;text-align:center;color:#2b2436;
+  background:linear-gradient(180deg,#e6cc90,#b8974e 46%,#d6b671 54%,#a98a4b);border:1px solid #6e5828;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.35),0 6px 16px rgba(0,0,0,.5);}
+#examine .ex-brass::before,#examine .ex-brass::after{content:"";position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#f3e4b8,#6e5828 72%);box-shadow:0 0 0 1px rgba(0,0,0,.4);}
+#examine .ex-brass::before{left:9px;}
+#examine .ex-brass::after{right:9px;}
+#examine .ex-title{font-family:"Cinzel",serif;font-size:13px;font-weight:700;letter-spacing:.18em;}
+#examine .ex-sub{margin-top:2px;font-family:"Cormorant Garamond",serif;font-size:15.5px;letter-spacing:.04em;opacity:.85;}
+#examine .ex-cap{margin-top:10px;font-family:"IM Fell English",serif;font-style:italic;font-size:13.5px;color:rgba(233,223,200,.45);text-align:center;}
+#examine .ex-cap:empty{display:none;}
+/* the Curator's text */
+#examine .ex-art{flex:1 1 54%;min-width:0;display:flex;flex-direction:column;padding:34px 40px 30px;overflow:hidden;}
+#examine .ex-h{margin:0 0 14px;padding-bottom:12px;font-family:"Cinzel",serif;font-weight:700;font-size:19px;letter-spacing:.12em;color:var(--gold);
+  border-bottom:1px solid rgba(201,168,106,.35);}
+#examine .ex-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:14px;font-family:"Cormorant Garamond",serif;font-size:19px;line-height:1.6;
+  color:#e9dfc8;scrollbar-width:thin;scrollbar-color:rgba(201,168,106,.3) transparent;}
+#examine .ex-body p{margin:0 0 12px;}
+#examine .ex-body strong{color:#fff6e0;}
+#examine .ex-body em,#examine .ex-body blockquote{font-family:"IM Fell English",serif;}
+#examine .ex-body blockquote{margin:0 0 12px;padding:2px 0 2px 14px;border-left:2px solid rgba(201,168,106,.55);font-style:italic;color:rgba(201,168,106,.9);}
+#examine .ex-body ul,#examine .ex-body ol{margin:0 0 12px 22px;padding:0;}
+#examine .ex-body li{margin:0 0 5px;}
+#examine .ex-body a{color:var(--gold);}
+#examine .ex-body code{font-family:ui-monospace,Menlo,monospace;font-size:.85em;color:var(--gold);}
+#examine .ex-links{display:flex;flex-wrap:wrap;gap:10px;padding-top:16px;}
+#examine .ex-links:empty{display:none;}
+/* narrow screens: the object above, the text beneath */
+@media (max-width:860px){
+  #examine{align-items:flex-start;overflow-y:auto;padding:2vh 3vw;}
+  #examine .ex-plate{flex-direction:column;max-height:none;}
+  #examine .ex-fig{flex:0 0 auto;padding:28px 18px 18px;}
+  #examine .ex-img{max-height:42vh;}
+  #examine .ex-art{flex:0 0 auto;padding:22px 22px 24px;overflow:visible;}
+  #examine .ex-body{overflow:visible;padding-right:0;}
+}
+
+/* ---------- the end card ---------- */
+#endcard{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;padding:4vh 5vw;text-align:center;color:#e9dfc8;
+  background:radial-gradient(ellipse at 50% 64%,#1b1128 0%,#0d0a14 60%,#060409 100%);
+  opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s ease,visibility 0s linear .5s;}
+#endcard.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 1.2s ease;}
+#endcard::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+  background-image:repeating-conic-gradient(#fff 0 .0001turn,#000 0 .0002turn);}
+#endcard .ec-inner{position:relative;display:flex;flex-direction:column;align-items:center;max-width:900px;}
+#endcard .ec-inner>*{opacity:0;transform:translateY(10px);transition:opacity .8s ease,transform .8s ease;}
+#endcard.open .ec-inner>*{opacity:1;transform:none;}
+#endcard.open .ec-inner>*:nth-child(2){transition-delay:.25s;}
+#endcard.open .ec-inner>*:nth-child(3){transition-delay:.4s;}
+#endcard.open .ec-inner>*:nth-child(4){transition-delay:.55s;}
+#endcard.open .ec-inner>*:nth-child(5){transition-delay:.7s;}
+#endcard.open .ec-inner>*:nth-child(6){transition-delay:.85s;}
+#endcard .ec-rule{width:220px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);}
+#endcard .ec-name{margin:36px 0 0;font-family:"Cinzel",serif;font-weight:700;font-size:64px;line-height:1.1;letter-spacing:.08em;color:#ece2cb;
+  text-shadow:0 2px 30px rgba(0,0,0,.9);}
+#endcard .ec-thesis{margin-top:14px;font-family:"IM Fell English",serif;font-style:italic;font-size:26px;color:var(--gold);}
+#endcard .ec-html{margin-top:28px;max-width:620px;font-family:"Cormorant Garamond",serif;font-size:19px;line-height:1.6;color:rgba(233,223,200,.8);}
+#endcard .ec-html p{margin:0 0 10px;}
+#endcard .ec-html a{color:var(--gold);}
+#endcard .ec-links{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:30px;}
+#endcard .ec-return{margin-top:46px;padding:17px 40px 15px;font-family:"Cinzel",serif;font-weight:700;font-size:13px;letter-spacing:.34em;
+  color:var(--gold);background:transparent;border:1px solid var(--gold);cursor:pointer;transition:all .25s;}
+#endcard .ec-return:hover,#endcard .ec-return:focus-visible{background:rgba(201,168,106,.16);color:#efe6cf;box-shadow:0 0 34px rgba(201,168,106,.25);outline:none;}
+@media (max-width:600px){#endcard .ec-name{font-size:38px;}}
+
+/* the voice's status, at the foot of the screen while it wakes, for a moment once it has */
+#voice{position:absolute;left:28px;bottom:26px;font-family:"IM Fell English",serif;font-style:italic;font-size:14px;letter-spacing:.04em;color:rgba(233,223,200,.62);text-shadow:0 1px 6px #000;opacity:0;transition:opacity .7s;}
+#voice.show{opacity:1;}

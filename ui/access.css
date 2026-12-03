@@ -1,0 +1,17 @@
+.visit-controls[hidden],.visit-stick[hidden],.visit-controls [hidden]{display:none}
+.visit-controls{position:fixed;z-index:5;left:max(114px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;pointer-events:none;color:#f5e8cb;font:13px/1.35 system-ui,sans-serif}
+.visit-controls button,.visit-room-index button,.visit-room-index select{min-height:44px;padding:7px 12px;color:#f7e9c9;background:#221a2a;border:1px solid #aa8c61;border-radius:4px;font:inherit;cursor:pointer;pointer-events:auto}
+.visit-controls button:disabled{opacity:.55;cursor:default}
+.visit-controls :focus-visible,.visit-room-index :focus-visible{outline:2px solid #efd595;outline-offset:3px}
+.visit-stick{position:fixed;z-index:5;left:max(12px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:88px;height:88px;display:grid;place-items:center;touch-action:none;user-select:none;border:1px solid #baa47c;border-radius:50%;background:#221a2abf}
+.visit-stick span{width:32px;height:32px;border-radius:50%;background:#d7bc89;pointer-events:none}
+#canvas{touch-action:none}
+#canvas:focus:not(:focus-visible){outline:none}
+.visit-room-index{max-width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;overflow:auto;background:#20182b;color:#f5e8cb;border:1px solid #aa8c61;font:16px/1.45 system-ui,sans-serif}
+.visit-room-index::backdrop{background:#0b0810b8}
+.visit-room-index h2{margin:0 0 12px;font:600 24px/1.3 Georgia,serif}
+.visit-room-index ul,.visit-settings{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none;margin:12px 0}
+body #prompt{max-width:calc(100vw - 24px);text-align:center;white-space:normal;}
+body.visit-touch #subtitle{bottom:max(calc(9% + 58px),var(--visit-clearance,0px));}
+.visit-touch #prompt{display:none!important}
+@media (prefers-reduced-motion:reduce){.visit-controls *,#zone,#toast,#crosshair,.journal-ui *,.ask,.sub,.lightbox,.endcard{animation-duration:.01ms!important;transition-duration:.01ms!important}}
