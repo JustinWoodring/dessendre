@@ -1,8 +1,8 @@
 # The Parlour — a Dessendre world
 
-The smallest world the engine builds, and the shape of every one. One room, a fire, a table, a chair, a
-candle, a shelf of books and one page to read. Nothing is downloaded: every surface is drawn in
-`src/world.cpp`.
+The Parlour is Dessendre's one-room starter: a limestone hearth, an upholstered chair, oak furniture,
+and a lamp below a window looking out over a moonlit garden. The scene is built in `src/world.cpp`;
+the framed Monet shows how to use an [image material](assets/README.md) alongside procedural surfaces.
 
 ```bash
 ./build.sh                                          # bakes on the first run, then builds .build/web

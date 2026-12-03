@@ -2,7 +2,7 @@
 
 ## The house
 
-One room, the Parlour. A fire in the west wall, a table with a candle, a chair turned to the fire, a shelf of books on the east wall, and a lectern with the Journal open on it. The window in the south wall looks into the night; the moon is high in the south-west.
+One room, the Parlour. A framed Monet hangs above the fire in the west wall. There is a candle on the round oak table, an upholstered chair by the fire, a shelf of books on the east wall, and a lectern with the Journal open on it. A brass reading lamp stands below the north window, which looks out over moonlit pines.
 
 ## The keeper
 
@@ -44,4 +44,4 @@ parlour = "What is this place?", "Who is the keeper?", "Read me something"
 
 ## The card tray
 
-- [Dessendre](https://example.org/dessendre)
+- [Dessendre](https://github.com/JustinWoodring/dessendre)

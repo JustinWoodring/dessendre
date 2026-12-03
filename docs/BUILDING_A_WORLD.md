@@ -13,7 +13,7 @@ tools/new_world.sh ~/Projects/my-world                # copies the template, ren
 cd ~/Projects/my-world && python3 -m http.server 8099 --directory .build/web
 ```
 
-You have the Parlour under a new name: a room with a fire, a candle, a shelf and one page. Keep its shape.
+You have the Parlour under a new name: a furnished room with a hearth, framed art, and a window onto a 3D night landscape.
 
 ## 1. The numbers
 
@@ -23,7 +23,7 @@ are, where the fire is, where the moon is:
 ```cpp
 static constexpr float X0 = -3.f, X1 = 3.f, Z0 = -2.5f, Z1 = 2.5f, H = 3.2f, WT = 0.25f;
 static const V3 FIRE{-3.08f, 0.24f, 0.f};
-static const V3 MOON = norm(V3{-0.45f, 0.62f, 0.64f});
+static const V3 MOON = norm(V3{-.64f, .155f, -.73f});
 ```
 
 Draw it first if the room is not trivial: `tools/lint.sh . --plan` writes one top-down drawing per zone into
@@ -35,7 +35,7 @@ Materials are registered once, in a fixed order; the enum is that order. Two sho
 
 ```cpp
 matDefFiles("walnut", "tex/walnut_diff.jpg", "tex/walnut_nor_gl.jpg", "tex/walnut_arm.jpg", V3{0.46f,0.34f,0.24f}, -1.f, 0.f, 0.55f, PR_WORLD, MM_SURF);
-matDefSynth("floor", SynthSet{texPlanks, plankHeight, nullptr, nullptr, 512, 512, true}, V3{1,1,1}, 0.55f, 0.f, 0.5f, PR_XZ, MM_SURF);
+matDefSynth("floor", SynthSet{texPlanks, plankHeight, nullptr, nullptr, 512, 512, true}, V3{1.16f, 1.10f, 1.06f}, 0.52f, 0.f, 0.5f, PR_XZ, MM_SURF);
 ```
 
 - A **file material** names an albedo, a normal map (OpenGL convention, green up) and a packed
@@ -72,7 +72,7 @@ w.inters.push_back({x0, y0, z0, x1, y1, z1, AC_JOURNAL, 0, "<b>E</b> &nbsp;·&nb
 A seat is where the eye comes to rest and where it looks:
 
 ```cpp
-w.seats.push_back({V3{CHAIR.x, 1.15f, CHAIR.z}, -90.f});     // the visitor looks west, where the chair looks
+w.seats.push_back({V3{CHAIR.x, 1.15f, CHAIR.z}, chairYaw});    // yaw in degrees, toward the hearth
 ```
 
 ### glTF furniture
@@ -107,8 +107,8 @@ L.flicker = true; L.dynamic = true; L.shadow = 0; L.sideways = true; L.name = "f
 
 A fire is a point light of a warm colour with `flicker`, casting one of the four shadow maps; a wall fire
 looks along the wall (`sideways`). The moon is `directional` with `dir` toward it and a slot of its own. A
-candle is a small light the world switches through `Host::setLightBase`. Keep the keys low (2–3) and let the
-bake carry the room: the lights are tuned for the exposure in `grade` (2.0 in both worlds).
+candle is a small light the world switches through `Host::setLightBase`. The lamps provide local pools
+of light and the bake carries the indirect light. Tune the lights together with `grade.exposure`.
 
 Zones are the bake's volumes and the page's rooms: `{mn, mx, label, key, probeSpacing}` with index 0 the
 outdoors. A zone's `key` names its ambient bed, its suggested questions and its enter line.
