@@ -2,7 +2,9 @@
 
 [![Dessendre CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) · [MIT License](LICENSE)
 
-**A C++23 game engine for small, walkable worlds in the browser.** Describe a place in C++, bake its lighting, and ship it as static files. Dessendre supplies the WebGL2 renderer, first-person controls, interaction prompts, and interfaces for reading and talking to a guide. No application server or frontend framework required.
+**A C++23 engine for walkable 3D worlds on the web.** Dessendre gives you the tools of a game engine: WebGL2 rendering, baked lighting, first-person controls, collision, and interactions. Use them to build a game, an exhibition, or a website people can explore as a place.
+
+Describe the world in C++ and ship it as static files. Dessendre also provides interfaces for reading and talking to a guide. No application server or frontend framework required.
 
 Dessendre is pronounced *dess on druh*.
 
@@ -32,9 +34,11 @@ Just want to look around? Download `parlour-site` from a successful [CI run](htt
 
 **Your world** supplies geometry, materials, lights, content, and custom interactions through `dessendreWorld()`. Start at [the Parlour source](template/src/world.cpp) and [the world contract](docs/WORLD_CONTRACT.md). **Dessendre** runs the world and builds the static release under `.build/web/`.
 
-## See a larger world: The Atelier
+## Beyond games: The Atelier
 
-[The Atelier](https://github.com/JustinWoodring/atelier) is Justin Woodring’s personal site and portfolio, with a text entrance and a 3D house built with Dessendre. It is also a worked example of a larger world: room-by-room authoring, exhibits tied to real articles, staged asset loading, and a static publishing pipeline. For a minimal starting point, use the Parlour template; for examples of those larger patterns, follow [the Atelier engineering guide](https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md).
+[The Atelier](https://github.com/JustinWoodring/atelier) is Justin Woodring’s personal website and portfolio. It uses Dessendre to ask what a website can express when its information has a place: writing sits on shelves, research appears as exhibits, and a systems article becomes an experiment at a workbench. The same work is still available at ordinary web addresses.
+
+Start with the Parlour if you want to build a room. Read [the Atelier engineering guide](https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md) to see how a larger project connects a world to real articles and publishes both together.
 
 ![The Atelier foyer, a larger world rendered in Dessendre](docs/screenshots/atelier-foyer.webp)
 
