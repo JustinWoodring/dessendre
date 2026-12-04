@@ -10,7 +10,9 @@ Describe the world in C++ and ship it as static files. Dessendre also provides i
 
 Dessendre is pronounced *dess on druh*.
 
-![The Parlour, with a framed Monet, oak furniture, and a window looking out to moonlit pines](docs/screenshots/parlour.webp)
+[**Visit the Parlour**](https://justinwoodring.github.io/dessendre/) · Dessendre’s starter world and a small exhibition about the engine.
+
+![The Parlour’s hearth with a framed view of the Atelier, oak furniture, and a window looking out to moonlit pines](docs/screenshots/parlour.webp)
 
 ## Build your first room
 
@@ -23,9 +25,9 @@ cd ../my-world
 python3 -m http.server 8099 --directory .build/web
 ```
 
-Open [localhost:8099](http://localhost:8099) in a browser with WebGL2. The scaffold copies **The Parlour**, a one-room example with procedural furniture, a framed painting, and a window onto a 3D night landscape. Edit `src/world.cpp` to make the room your own, then run `./build.sh --bake` after changing the geometry or lights. The target directory for `new_world.sh` must not already exist.
+Open [localhost:8099](http://localhost:8099) in a browser with WebGL2. The scaffold copies **The Parlour**: one room with a reading shelf drawn from the docs, a picture of the Atelier, and a window onto a 3D night landscape. Edit `src/world.cpp` to make the room your own, then run `./build.sh --bake` after changing the geometry or lights. The target directory for `new_world.sh` must not already exist.
 
-Just want to look around? Download `parlour-site` from a successful [CI run](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml), unpack it, and serve that directory with the same HTTP server.
+To serve the published build offline, download `parlour-site` from a successful [CI run](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml), unpack it, and serve it with the same HTTP server.
 
 ## What the engine handles
 

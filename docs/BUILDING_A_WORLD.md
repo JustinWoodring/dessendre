@@ -13,7 +13,9 @@ tools/new_world.sh ~/Projects/my-world                # copies the template, ren
 cd ~/Projects/my-world && python3 -m http.server 8099 --directory .build/web
 ```
 
-You have the Parlour under a new name: a furnished room with a hearth, framed art, and a window onto a 3D night landscape.
+You have the Parlour under a new name: a furnished room with a hearth, readings about the engine,
+and a window onto a 3D night landscape. The Atelier print and Dessendre mark show how to make an
+object inspectable without adding custom JavaScript.
 
 ## 1. The numbers
 

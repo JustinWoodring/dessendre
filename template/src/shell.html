@@ -27,11 +27,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:v
 #toast{position:absolute;left:50%;top:15%;transform:translateX(-50%);font-family:"IM Fell English",serif;font-size:17px;font-style:italic;color:#efe6cf;text-shadow:0 1px 6px #000;opacity:0;transition:opacity .4s;padding:12px 30px;background:rgba(23,18,37,.5);border:1px solid rgba(201,168,106,.25);white-space:nowrap;}
 #toast.show{opacity:1;}
 
-/* ---------- the menu over the live camp ---------- */
-#menu{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:flex-start;background:linear-gradient(90deg, rgba(13,10,20,.86) 0%, rgba(13,10,20,.6) 38%, rgba(13,10,20,0) 70%);}
-#menuCard{margin-left:7vw;max-width:440px;padding:46px 48px 38px;border:1px solid rgba(201,168,106,.5);outline:1px solid rgba(201,168,106,.16);outline-offset:6px;background:linear-gradient(160deg, rgba(23,18,37,.92), rgba(13,10,20,.94));box-shadow:0 24px 70px rgba(0,0,0,.65);}
+/* ---------- the entrance ---------- */
+#menu{position:fixed;inset:0;z-index:30;display:flex;align-items:safe center;overflow:auto;padding:24px clamp(18px,7vw,100px);background:linear-gradient(90deg, rgba(13,10,20,.86) 0%, rgba(13,10,20,.6) 38%, rgba(13,10,20,0) 70%);}
+#menuCard{width:100%;max-width:500px;padding:clamp(20px,4vw,38px);border:1px solid rgba(201,168,106,.5);outline:1px solid rgba(201,168,106,.16);outline-offset:6px;background:linear-gradient(160deg, rgba(23,18,37,.92), rgba(13,10,20,.94));box-shadow:0 24px 70px rgba(0,0,0,.65);}
 #mKicker{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.5em;color:rgba(201,168,106,.6);}
-#mTitle{font-family:"Cinzel",serif;font-weight:700;font-size:34px;letter-spacing:.26em;margin:14px 0 6px;color:#e9dfc8;}
+#mTitle{font-family:"Cinzel",serif;font-weight:700;font-size:clamp(24px,6vw,34px);letter-spacing:.2em;margin:14px 0 6px;color:#e9dfc8;}
 #mSub{font-family:"IM Fell English",serif;font-style:italic;font-size:19px;color:#c9a86a;}
 #mWho{font-family:"Cormorant Garamond",serif;font-size:17px;line-height:1.5;margin:22px 0 26px;color:rgba(233,223,200,.8);}
 #enterBtn{font-family:"Cinzel",serif;font-size:13px;letter-spacing:.3em;padding:14px 30px;color:var(--plum);background:linear-gradient(180deg,#d7bb85,#b8974e);border:0;cursor:pointer;box-shadow:0 6px 24px rgba(201,168,106,.25);transition:transform .15s, box-shadow .15s;}
@@ -42,15 +42,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:v
 .tgl{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.24em;padding:9px 14px;color:rgba(233,223,200,.6);background:transparent;border:1px solid rgba(201,168,106,.25);cursor:pointer;transition:all .2s;}
 .tgl.on{color:#e9dfc8;border-color:rgba(201,168,106,.6);}
 #mLLM{font-family:"IM Fell English",serif;font-size:13px;font-style:italic;margin-top:16px;color:rgba(201,168,106,.55);}
+#bootError,#mNoScript,#mLinks{font-family:"Cormorant Garamond",serif;font-size:17px;line-height:1.5;margin-top:16px;}
+#mLinks a{color:var(--gold);}
 
 /* ---------- the boot veil ---------- */
 #boot{position:fixed;inset:0;z-index:50;background:#0d0a14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;}
+#boot[hidden]{display:none;}
 #boot .cinzel{font-size:16px;letter-spacing:.5em;color:rgba(201,168,106,.85);}
 #bootBar{width:220px;height:2px;background:rgba(201,168,106,.15);}
 #bootFill{width:0%;height:100%;background:#c9a86a;transition:width .3s;}
 #bootSub{font-family:"IM Fell English",serif;font-style:italic;font-size:14px;color:rgba(233,223,200,.5);}
 {{{ CSS }}}
 </style>
+<noscript><style>#gameControls,#hud{display:none;}</style></noscript>
 </head>
 <body>
 <canvas id="canvas" oncontextmenu="return false"></canvas>
@@ -62,25 +66,36 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:v
   <div id="toast"></div>
 </div>
 
-<div id="menu">
+<main id="menu">
   <div id="menuCard">
-    <div id="mKicker">A ROOM, LIT FOR ONE VISITOR</div>
-    <div id="mTitle">THE PARLOUR</div>
-    <div id="mSub">the fire is lit, the chair is yours</div>
-    <div id="mWho">One room built with Dessendre: a fire, a painting, and a lamp by a window onto the night. Take a seat or find something to read.</div>
-    <button id="enterBtn">ENTER THE PARLOUR</button>
-    <div id="mLegend"><b>Click</b> take the view &nbsp;·&nbsp; <b>W A S D</b> walk, <b>Shift</b> run &nbsp;·&nbsp; <b>E</b> touch what you face<br>
-      <b>C</b> the Host &nbsp;·&nbsp; <b>T</b> voice &nbsp;·&nbsp; <b>M</b> gramophone &nbsp;·&nbsp; <b>L</b> lite mode for a slow machine &nbsp;·&nbsp; <b>Esc</b> close, or let go of the view</div>
-    <div id="mToggles">
-      <button class="tgl" id="tglVoice">VOICE: OFF</button>
-      <button class="tgl on" id="tglMusic">LO-FI MUSIC: ON</button>
-      <button class="tgl" id="tglLite">LITE MODE: OFF</button>
+    <div id="mKicker">BUILT WITH DESSENDRE</div>
+    <h1 id="mTitle">THE PARLOUR</h1>
+    <div id="mSub">A starter world for the web</div>
+    <p id="mWho">Dessendre is a C++ engine for walkable 3D worlds on the web. Try the candle and the chair, browse the reading shelf, or examine the Dessendre logo and the photo of the Atelier foyer above the hearth.</p>
+    <div id="gameControls">
+      <button id="enterBtn">ENTER THE PARLOUR</button>
+      <div id="mLegend"><b>Click</b> take the view &nbsp;·&nbsp; <b>W A S D</b> walk, <b>Shift</b> run &nbsp;·&nbsp; <b>E</b> use what you face<br>
+        <b>C</b> the Host &nbsp;·&nbsp; <b>T</b> voice &nbsp;·&nbsp; <b>M</b> lo-fi music &nbsp;·&nbsp; <b>L</b> lite mode &nbsp;·&nbsp; <b>Esc</b> close, or let go of the view</div>
+      <div id="mToggles">
+        <button class="tgl" id="tglVoice">VOICE: OFF</button>
+        <button class="tgl on" id="tglMusic">LO-FI MUSIC: ON</button>
+        <button class="tgl" id="tglLite">LITE MODE: OFF</button>
+      </div>
+      <div id="mLLM">The local Clerk works without a model. Optional voice and generated answers require WebGPU and download about 1.6 GB on first use.</div>
     </div>
-    <div id="mLLM">Optional voice and generated answers use LFM3-Omni-2B on your device with WebGPU (about 1.6 GB on first use). Subtitles and the clerk work without it.</div>
+    <p id="bootError" role="status" hidden></p>
+    <noscript>
+      <p id="mNoScript">The 3D room needs JavaScript and WebGL2. You can still explore Dessendre through these links.</p>
+    </noscript>
+    <nav id="mLinks" aria-label="About Dessendre">
+      <a href="https://github.com/JustinWoodring/dessendre#readme">Engine README</a> ·
+      <a href="https://github.com/JustinWoodring/dessendre/blob/main/docs/BUILDING_A_WORLD.md">Build a world</a> ·
+      <a href="https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md">Atelier engineering guide</a>
+    </nav>
   </div>
-</div>
+</main>
 
-<div id="boot">
+<div id="boot" hidden>
   <div class="cinzel">THE PARLOUR</div>
   <div id="bootBar"><div id="bootFill"></div></div>
   <div id="bootSub">lighting the lamps…</div>

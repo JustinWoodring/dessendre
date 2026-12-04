@@ -358,7 +358,7 @@ const bootErrors = new AbortController();
 let bootTimer, bootFailed = false;
 function armBootTimer(){
   clearTimeout(bootTimer);
-  bootTimer = setTimeout(() => JBridge.worldUnavailable('The camp stopped loading. Reload to try again.'), 30_000);
+  bootTimer = setTimeout(() => JBridge.worldUnavailable('The world stopped loading. Reload to try again.'), 30_000);
 }
 function beginBoot(){
   if (boot){
@@ -413,13 +413,13 @@ window.JBridge = {
       });
     } else if (enterRequested) A.start();
   },
-  worldUnavailable(message = 'The camp did not load. Reload to try again.'){
+  worldUnavailable(message = 'The world did not load. Reload to try again.'){
     if (bootFailed || A.state.ready) return;
     bootFailed = true;
     stopBootMonitoring();
     Module.noInitialRun = true;
     const fallback = $('bootError'), enter = $('enterBtn');
-    if (enter) { enter.disabled = true; enter.textContent = 'CAMP UNAVAILABLE'; }
+    if (enter) { enter.disabled = true; enter.textContent = 'WORLD UNAVAILABLE'; }
     if (fallback){
       const controls = $('gameControls'); if (controls) controls.hidden = true;
       fallback.textContent = message;

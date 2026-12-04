@@ -57,9 +57,32 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           tools/new_world.sh "$RUNNER_TEMP/parlour"
           tools/lint.sh "$RUNNER_TEMP/parlour"
-          tools/export.sh "$RUNNER_TEMP/parlour" "$RUNNER_TEMP/parlour-site"
-      - uses: actions/upload-artifact@v4
+          tools/export.sh "$RUNNER_TEMP/parlour" "$RUNNER_TEMP/_site"
+      - uses: actions/upload-artifact@v7
         with:
           name: parlour-site
-          path: ${{ runner.temp }}/parlour-site/
+          path: ${{ runner.temp }}/_site/
           if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        with:
+          path: ${{ runner.temp }}/_site/
+
+  deploy:
+    needs: parlour
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the audited Parlour
+        id: deployment
+        uses: actions/deploy-pages@v5

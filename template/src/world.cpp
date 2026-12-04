@@ -1,5 +1,5 @@
-// world.cpp — The Parlour: a small starter world with a hearth, a reading chair and a framed painting.
-// The painting is a file material; the rest of the room is built from Dessendre's procedural primitives.
+// The Parlour is a small Dessendre showcase: one room, a reading shelf, and two framed exhibits.
+// The prints use image materials; the room uses procedural mesh and materials.
 // A new world starts from this file (tools/new_world.sh): keep the shape, change the place.
 //
 // Order of things here: the room's numbers · materials · the house itself (one mesh) · what moves · the
@@ -29,10 +29,14 @@ static constexpr char candle_storage_key[] = "candle-lit";
 static constexpr char light_candle_label[] = "<b>E</b> &nbsp;·&nbsp; Light the candle";
 static constexpr char snuff_candle_label[] = "<b>E</b> &nbsp;·&nbsp; Snuff the candle";
 
+static constexpr char atelier_print[] = "art/atelier-foyer.jpg";
+static constexpr char dessendre_print[] = "art/dessendre-mark.png";
+enum class ExhibitId { atelier, dessendre };
+
 // ---------------------------------------------------------------- materials: the registration order is the id
 enum Mat : int { M_PLASTER, M_FLOOR, M_WOOD, M_STONE, M_SOOT, M_BRASS, M_WAX, M_WOOL, M_SPINE_0, M_SPINE_1, M_SPINE_2, M_SPINE_3, M_SPINE_4,
-                 M_GLASS, M_FLAME, M_GLOW, M_SKY, M_CEILING, M_TRIM, M_UPHOLSTERY, M_SHADE, M_PAINTING,
-                 M_HILLS, M_PINES, M_MEADOW };
+                 M_GLASS, M_FLAME, M_GLOW, M_SKY, M_CEILING, M_TRIM, M_UPHOLSTERY, M_SHADE,
+                 M_HILLS, M_PINES, M_MEADOW, M_ATELIER_PRINT, M_DESSENDRE_PRINT };
 
 // a texture of one's own: boards along u, six to the tile, each with its tone and grain, a seam between
 static void texPlanks(float u, float v, float* o){
@@ -88,10 +92,13 @@ static void registerMaterials(){
     MatDef upholstery = matDefSynth("blue-green upholstery", SynthSet{texCanvas, nullptr, nullptr, nullptr, 256, 256, true}, V3{.28f,.55f,.61f}, .83f, 0.f, 2.f, PR_WORLD, MM_SURF);
     upholstery.sheen = .17f; push(upholstery);
     push(matDefSynth("lit linen", SynthSet{texCanvas, nullptr, nullptr, nullptr, 128, 128, true}, V3{1.f,.86f,.73f}, .84f, 0.f, 2.f, PR_WORLD, MM_EMISSIVE, .33f));
-    push(matDefFiles("Garden at Sainte-Adresse", "art/garden-at-sainte-adresse.jpg", nullptr, nullptr, WHITE, .84f, 0.f, 1.f, PR_UV, MM_EMISSIVE, .07f));
     push(matDefSynth("moonlit hills", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true}, V3{.071f,.15f,.24f}, .96f, 0.f, .13f, PR_WORLD, MM_EMISSIVE, .64f));
     push(matDefSynth("pines at night", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true}, V3{.032f,.086f,.105f}, .96f, 0.f, .6f, PR_WORLD, MM_EMISSIVE, .39f));
     push(matDefSynth("night meadow", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true}, V3{.062f,.103f,.11f}, .98f, 0.f, .4f, PR_WORLD, MM_EMISSIVE, .18f));
+    push(matDefFiles("The Atelier print", atelier_print, nullptr, nullptr, WHITE, .9f, 0.f, 1.f,
+                     PR_UV, MM_EMISSIVE, .32f));
+    push(matDefFiles("Dessendre mark", dessendre_print, nullptr, nullptr, WHITE, .9f, 0.f, 1.f,
+                     PR_UV, MM_EMISSIVE, .38f));
     matDefMut(M_FLOOR).reflection = .13f;
     for (int m : {M_FLAME, M_GLOW}) matDefMut(m).additive = true;
 }
@@ -131,26 +138,50 @@ static void panelling(MeshBuilder& mb, V3 origin, float run, int panels, float y
     mb.add(strip, M4::mul(M4::translate(origin), M4::rotY(yaw)));
 }
 
-static void painting(MeshBuilder& mb, float x){
-    constexpr float w = .72f, cy = 2.28f, h = w * .755f;
-    auto corners = [&](float depth, float rim){
-        return std::array{V3{x+depth,cy+h+rim,w+rim}, V3{x+depth,cy+h+rim,-w-rim},
-                          V3{x+depth,cy-h-rim,-w-rim}, V3{x+depth,cy-h-rim,w+rim}};
+struct WallPrint {
+    V3 centre;
+    V3 inward; // Unit normal pointing away from the wall.
+    float half_width;
+    float half_height;
+    int material;
+    ExhibitId exhibit;
+    const char* prompt;
+};
+
+static void hang_print(MeshBuilder& mesh, World& world, const WallPrint& print) {
+    const V3 right{print.inward.z, 0.f, -print.inward.x};
+    const auto corners = [&](float depth, float rim) {
+        const V3 centre = print.centre + print.inward * depth;
+        const V3 half_width = right * (print.half_width + rim);
+        const V3 half_height{0.f, print.half_height + rim, 0.f};
+        return std::array{centre - half_width + half_height, centre + half_width + half_height,
+                          centre + half_width - half_height, centre - half_width - half_height};
     };
-    const auto canvas = corners(.026f, 0.f);
-    mb.quad(canvas[0],canvas[1],canvas[2],canvas[3], {1,0,0}, 0,0,1,1, M_PAINTING);
-    auto rail = [&](float da, float a, float db, float b, int material){
-        const auto outer = corners(da,a), inner = corners(db,b);
-        for (int i = 0; i < 4; i++){
-            const int j = (i+1)%4;
-            mb.quad(outer[i], outer[j], inner[j], inner[i], norm(cross(outer[j]-outer[i], inner[i]-outer[i])),
-                    0,0,1,1,material);
+    const auto surface = corners(.026f, 0.f);
+    mesh.quad(surface[0], surface[1], surface[2], surface[3], print.inward, 0, 0, 1, 1,
+              print.material);
+    const auto rail = [&](float outer_depth, float outer_rim, float inner_depth, float inner_rim,
+                          int material) {
+        const auto outer = corners(outer_depth, outer_rim);
+        const auto inner = corners(inner_depth, inner_rim);
+        for (std::size_t side = 0; side < outer.size(); ++side) {
+            const std::size_t next = (side + 1) % outer.size();
+            const V3 normal = norm(cross(outer[next] - outer[side], inner[side] - outer[side]));
+            mesh.quad(outer[side], outer[next], inner[next], inner[side], normal, 0, 0, 1, 1,
+                      material);
         }
     };
-    rail(0.f,.081f,.041f,.081f,M_WOOD);
-    rail(.041f,.081f,.066f,.051f,M_WOOD);
-    rail(.066f,.051f,.066f,.019f,M_WOOD);
-    rail(.066f,.019f,.026f,0.f,M_BRASS);
+    rail(0.f, .081f, .041f, .081f, M_WOOD);
+    rail(.041f, .081f, .066f, .051f, M_WOOD);
+    rail(.066f, .051f, .066f, .019f, M_WOOD);
+    rail(.066f, .019f, .026f, 0.f, M_BRASS);
+
+    const auto frame = corners(0.f, .081f);
+    const V3 near_corner = frame[2] + print.inward * .15f;
+    world.inters.push_back({std::min(frame[0].x, near_corner.x), near_corner.y,
+                           std::min(frame[0].z, near_corner.z), std::max(frame[0].x, near_corner.x),
+                           frame[0].y, std::max(frame[0].z, near_corner.z), AC_EXAMINE,
+                           std::to_underlying(print.exhibit), print.prompt});
 }
 
 // Both pieces use turned profiles for curved furniture without importing a model.
@@ -261,7 +292,16 @@ static void buildHouse(MeshBuilder& mb){
     mb.box({X0 - WT, 1.12f, -0.7f}, {XP, 1.15f, 0.7f}, M_SOOT);                                        // its throat
     mb.box({X0,1.41f,-1.16f}, {X0+.15f,1.475f,1.16f}, M_WOOD);
     mb.box({X0-.012f,1.475f,-1.22f}, {X0+.23f,1.535f,1.22f}, M_WOOD);
-    painting(mb, X0);
+    hang_print(mb, w, WallPrint{
+        .centre = {X0, 2.21f, 0.f}, .inward = {1.f, 0.f, 0.f},
+        .half_width = .84f, .half_height = .525f, .material = M_ATELIER_PRINT,
+        .exhibit = ExhibitId::atelier, .prompt = "<b>E</b> &nbsp;·&nbsp; Examine the Atelier",
+    });
+    hang_print(mb, w, WallPrint{
+        .centre = {2.25f, 1.98f, Z0}, .inward = {0.f, 0.f, 1.f},
+        .half_width = .44f, .half_height = .44f, .material = M_DESSENDRE_PRINT,
+        .exhibit = ExhibitId::dessendre, .prompt = "<b>E</b> &nbsp;·&nbsp; Examine the Dessendre mark",
+    });
     mb.box({X0, 0.f, -1.05f}, {X0 + 0.35f, 0.03f, 1.05f}, M_STONE);                                   // the hearthstone
     for (int k = 0; k < 3; k++){ MeshBuilder t; t.cyl({0.f, -0.3f, 0.f}, 0.05f, 0.6f, 8, M_WOOD); mb.add(t, M4::mul(M4::translate(V3{X0 - 0.12f + 0.1f*(k/2), 0.09f + 0.09f*(k%2), 0.f}), M4::rotX(-1.5707963f))); }   // logs along the wall, inside the box
     w.cols.push_back({X0 - WT, -1.1f, X0 + 0.02f, -0.7f}); w.cols.push_back({X0 - WT, 0.7f, X0 + 0.02f, 1.1f}); w.cols.push_back({X0 - WT, -0.7f, X0 + 0.35f, 0.7f});
@@ -316,7 +356,11 @@ static void buildHouse(MeshBuilder& mb){
     { MeshBuilder t; t.box({-0.28f, -0.02f, -0.2f}, {0.28f, 0.f, 0.2f}, M_WOOD); t.box({-0.25f, 0.f, -0.17f}, {0.f, 0.035f, 0.17f}, M_WAX); t.box({0.f, 0.f, -0.17f}, {0.25f, 0.035f, 0.17f}, M_WAX);
       mb.add(t, M4::mul(M4::translate(V3{LECT.x, 1.02f, LECT.z}), M4::rotZ(0.3f))); }                  // the desk slanted toward the room
     w.cols.push_back({LECT.x - 0.25f, LECT.z - 0.2f, LECT.x + 0.25f, LECT.z + 0.2f});
-    w.inters.push_back({LECT.x - 0.35f, 0.9f, LECT.z - 0.3f, LECT.x + 0.35f, 1.25f, LECT.z + 0.3f, AC_JOURNAL, 0, "<b>E</b> &nbsp;·&nbsp; Read — the Journal"});
+    const auto introduction = std::ranges::find(w.entries, "journals/first", &MdEntry::file);
+    const int entry_index = static_cast<int>(introduction - w.entries.begin());
+    w.inters.push_back({LECT.x - 0.35f, 0.9f, LECT.z - 0.3f, LECT.x + 0.35f, 1.25f,
+                        LECT.z + 0.3f, introduction == w.entries.end() ? AC_INDEX : AC_JOURNAL,
+                        entry_index, "<b>E</b> &nbsp;·&nbsp; Read — Begin here"});
     // the shelf of books on the east wall
     const float SX = X1 - 0.32f;
     mb.box({SX + 0.30f, 0.f, -1.6f}, {X1, 1.9f, 1.6f}, M_WOOD);                                    // its back, against the wall
@@ -334,7 +378,8 @@ static void buildHouse(MeshBuilder& mb){
         seed += 11u;
     }
     w.cols.push_back({SX, -1.6f, X1, 1.6f});
-    w.inters.push_back({SX - 0.1f, 0.f, -1.6f, SX + 0.35f, 1.9f, 1.6f, AC_INDEX, 0, "<b>E</b> &nbsp;·&nbsp; The shelf — what there is to read"});
+    w.inters.push_back({SX - 0.1f, 0.f, -1.6f, SX + 0.35f, 1.9f, 1.6f, AC_INDEX, 0,
+                        "<b>E</b> &nbsp;·&nbsp; Browse the Dessendre reading shelf"});
     // what E can reach at the candle and the door
     w.inters.push_back({CANDLE.x-.22f,.74f,CANDLE.z-.20f,CANDLE.x+.22f,1.15f,CANDLE.z+.20f,
                         AC_CUSTOM, candle_action_id, light_candle_label});
@@ -402,6 +447,39 @@ static void buildDynamic(MeshBuilder& dst, float t, float camYaw, const DynState
 }
 
 // ---------------------------------------------------------------- the content
+static void install_exhibits(World& world) {
+    // Keep these in ExhibitId order: an interaction stores the exhibit's index.
+    world.exhibits = {
+        Exhibit{
+            .id = "atelier", .title = "The Atelier", .subtitle = "A website you can walk through",
+            .image = std::string{"/assets/"} + atelier_print,
+            .caption = "The foyer of Justin Woodring’s portfolio, rendered by Dessendre.",
+            .md = "The Atelier is both a personal site and Dessendre’s flagship world. Its shelves, "
+                  "salon, and workbench give writing and research a place without taking away their "
+                  "ordinary web addresses.\n\n"
+                  "The Parlour shows the smallest version of that idea. The Atelier’s engineering "
+                  "guide follows one article from a Markdown file to both a web page and a physical "
+                  "workbench.",
+            .links = {{"Explore the Atelier project", "https://github.com/JustinWoodring/atelier"},
+                      {"Read the engineering guide",
+                       "https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md"}},
+        },
+        Exhibit{
+            .id = "dessendre", .title = "The Dessendre mark", .subtitle = "A threshold, not a page",
+            .image = std::string{"/assets/"} + dessendre_print,
+            .caption = "An arch, a warm light, and three steps into a new place.",
+            .md = "Dessendre (pronounced *dess on druh*) is a C++26 engine for walkable 3D worlds "
+                  "on the web. The same first-person tools can make a game, an exhibition, or a "
+                  "website with rooms.\n\n"
+                  "This room is the starter world. The reading shelf explains how it is put "
+                  "together; the build guide shows how to make it your own.",
+            .links = {{"Dessendre source", "https://github.com/JustinWoodring/dessendre"},
+                      {"Build a world",
+                       "https://github.com/JustinWoodring/dessendre/blob/main/docs/BUILDING_A_WORLD.md"}},
+        },
+    };
+}
+
 static bool init(const char* assetRoot){
     registerMaterials();
     World& w = dessendreWorld();
@@ -410,6 +488,7 @@ static bool init(const char* assetRoot){
     const std::string root = content_root ? content_root : "/content";
     loadMarkdown(root, sources, w.entries);
     w.readEntries.assign(w.entries.size(), false);
+    install_exhibits(w);
     std::string why;
     if (!personaParse(readFileStr(root + "/curator.md"), w.persona, &why)) printf("parlour: curator.md: %s\n", why.c_str());
     w.persona.clerkName = "The Clerk"; w.persona.visitorName = "Visitor"; w.persona.askPlaceholder = "Ask the Host…"; w.persona.endName = "The Keeper";
@@ -453,7 +532,7 @@ World& dessendreWorld(){
         w.spawn = {2.18f, 0.f, 1.72f}; w.spawnYaw = -66.f*PI/180.f;
         w.grade.exposure = 1.75f; w.grade.probeGain = 1.2f; w.grade.skyGain = 0.14f; w.grade.moonDir = MOON;
         w.zones = ZONES; w.nZones = 2;
-        w.shelves = {{"journal", "Journal"}};
+        w.shelves = {{"journal", "Dessendre readings"}};
         w.init = init;
         w.buildStatic = buildHouse;
         w.buildDynamic = buildDynamic;

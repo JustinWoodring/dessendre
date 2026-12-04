@@ -31,3 +31,11 @@ Check out the world and engine into separate directories and pin the engine revi
 
 Upload a preview artifact before enabling deployment. At its final subpath, verify the entry card and text navigation, a journal added in the current site revision, and any world-local interactions. Check that the deploy step promotes the entire build only after these checks, and scope checkout credentials to read access. Never put deploy credentials or private content in `world.yaml`, `content/`, or `assets/`: the browser receives the whole bundle.
 
+## The Parlour on GitHub Pages
+
+In the Dessendre repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. If the `github-pages` environment has deployment branch restrictions, allow `main`.
+
+CI exports the audited Parlour into `_site/` and uploads it as the downloadable `parlour-site` preview. A successful `main` push (or a manual run on `main`) also packages that same tree for Pages and deploys it. Pull requests build the preview but never deploy.
+
+Pages publishes the contents of `_site/` at [justinwoodring.github.io/dessendre/](https://justinwoodring.github.io/dessendre/), not under an `_site/` URL. Use relative links for world files so they resolve under the `/dessendre/` project subpath. To preview that layout locally, extract the artifact into a `dessendre/` directory and serve its parent.
+

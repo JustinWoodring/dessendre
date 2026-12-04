@@ -6,6 +6,8 @@ guide:
   ask: Ask the Host…
   endName: The Keeper
   returnLabel: Return to the fire
+voice:
+  enabledByDefault: false
 audio:
   default: room
   beds:

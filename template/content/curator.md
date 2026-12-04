@@ -2,11 +2,21 @@
 
 ## The house
 
-One room, the Parlour. A framed Monet hangs above the fire in the west wall. There is a candle on the round oak table, an upholstered chair by the fire, a shelf of books on the east wall, and a lectern with the Journal open on it. A brass reading lamp stands below the north window, which looks out over moonlit pines.
+A single room makes up the Parlour, a starter world for Dessendre. Read the lectern or the Dessendre reading shelf, light the candle, or sit by the hearth.
 
-## The keeper
+Dessendre is a C++26 engine for walkable 3D worlds on the web. It handles WebGL2 rendering, lighting, movement and collision; the world supplies the scene, content and interactions.
 
-The keeper of this world. Everything the house says about the keeper is written here, in the brief, and nowhere else.
+The framed photo above the hearth shows the Atelier foyer, from Justin Woodring's personal site and portfolio built with Dessendre. The Atelier is a showcase and engineering reference for a larger world, not a requirement for this one.
+
+The framed Dessendre logo is separate from the Atelier foyer photo. Face either frame and press E to examine it.
+
+To build a world, start from the Parlour scaffold with tools/new_world.sh, then edit src/world.cpp. The reading shelf has a short guide to C++ scene building and light baking.
+
+Publish the entire .build/web/ directory together on a static HTTPS host. Keep ordinary text links in the entrance so visitors don't need WebGL or JavaScript to find the documentation.
+
+The candle remembers its state in browser storage when available. It works without storage, too, and this room does not need a backend.
+
+The Clerk answers from the room's written material without a model. Voice and generated answers are optional and off by default.
 
 ## Rules of speech
 
@@ -18,30 +28,40 @@ The keeper of this world. Everything the house says about the keeper is written 
 greeting = "Come in. The fire is lit; the chair is yours."
 sleep = "The fire will keep until you come back."
 read = "From the Journal:"
-read_all = "You've read it all. He would be pleased."
+read_all = "You've read every page on the shelf."
 piano = ""
 unknown = "That, I can't tell you; it isn't in the room."
 ask = "Ask, and I'll answer what the room holds."
 opened = "I've opened it to the page."
 cv_link = ""
 doi_link = ""
-end_card = "This is the smallest world the engine builds. The next one is yours."
-thesis = "A room, a fire, a page."
+end_card = "This is a starter world for Dessendre. The next one is yours."
+thesis = "A room to walk through, and a world to build from."
 
 ## Enter lines
 
-parlour = "Mind the candle. It's easier to light than to put out."
+parlour = "The reading shelf is open."
 
 ## Suggestions
 
-night = "What is this place?", "Who is the keeper?", "Read me something"
-parlour = "What is this place?", "Who is the keeper?", "Read me something"
+night = "What is Dessendre?", "What is the Atelier?", "How do I build a world?"
+parlour = "What is Dessendre?", "What is the Atelier?", "How do I build a world?"
 
 ## From the brief
 
-- all of: keeper, who → "The keeper of this world" — the keeper
-- any of: place, where am i, this room → "One room" — the room
+- any of: logo, emblem, mark → "The framed Dessendre logo" — the frames
+- any of: picture, portrait, photo, above the hearth, atelier → "The framed photo above the hearth" — the Atelier
+- any of: publish, deploy, hosting → "Publish the entire" — publishing
+- any of: build a world, make a world, scaffold, get started → "To build a world" — building a world
+- any of: candle, browser storage, backend → "The candle remembers" — the candle
+- any of: voice, model, clerk → "The Clerk answers" — the guide
+- any of: place, where am i, this room, parlour, shelf → "A single room makes up" — the room
+- any of: dessendre, engine → "Dessendre is a C++26 engine" — the engine
 
 ## The card tray
 
 - [Dessendre](https://github.com/JustinWoodring/dessendre)
+- [Build a world](https://github.com/JustinWoodring/dessendre/blob/main/docs/BUILDING_A_WORLD.md)
+- [Browser APIs](https://github.com/JustinWoodring/dessendre/blob/main/docs/BROWSER.md)
+- [Publishing](https://github.com/JustinWoodring/dessendre/blob/main/docs/PUBLISHING.md)
+- [Atelier engineering guide](https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md)

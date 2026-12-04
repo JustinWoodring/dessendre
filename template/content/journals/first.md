@@ -1,23 +1,18 @@
 +++
 title = "The First Page"
 date = "2026-01-01"
-description = "What a world is for, and how to begin one."
+description = "Start here: meet the engine and try the room."
 +++
 
-A world is a room someone can walk into. This one has a fire, a chair turned toward it, a candle to light,
-a shelf of books and this page.
+Dessendre is a C++26 engine for walkable 3D worlds on the web. The Parlour is its starter world: a fire, a chair turned toward it, a candle to light, and a shelf of readings.
 
-Every page under `content/journals/` becomes a spine on the shelf and an entry in the Journal; its front
-matter — the title, the date, the description — is all the engine reads. Write the page, rebuild, and it
-is here.
+Your world supplies the room's geometry, lights, content, and custom interactions. The engine draws it in WebGL2 and handles walking, collision, reading, and the guide.
 
 ## What to touch
 
-- **E** on the lectern opens this Journal; the guide reads it aloud if the voice is on.
-- **E** on the candle lights it. The flame is drawn every frame, the light is the engine's.
-- **E** on the chair sits. The seat looks where the chair looks.
-- **C** calls the guide. The clerk answers from the brief in `content/curator.md`.
+- **E** on the lectern opens this page. The Dessendre reading shelf opens the journal index.
+- **E** on the candle toggles its light; **E** on the chair sits or rises.
+- **E** on a frame examines it. The photo above the hearth shows the foyer of the Atelier, a larger world built with Dessendre.
+- **C** opens the Host. The local Clerk needs no model to answer questions about the room.
 
-## Images
-
-Images beside a page show in the reader: `![a caption](image.jpg)` with the file in the page's folder.
+[Dessendre README](https://github.com/JustinWoodring/dessendre#readme) · [Atelier engineering guide](https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md)
