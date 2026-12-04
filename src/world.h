@@ -7,7 +7,9 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -144,6 +146,36 @@ struct Host {
     virtual void setLite(bool on) = 0;
     virtual void setLightBase(int index, float intensity) = 0;   // a light the world switches or dims
 };
+
+namespace dessendre {
+
+// A light index refers to a fixed renderer slot. Never alias the last light on overflow.
+[[nodiscard]] inline std::optional<int> add_light(World& world, const Light& light) {
+    if (world.nlights < 0 || world.nlights >= MAX_LIGHTS) {
+        return std::nullopt;
+    }
+    const int light_index = world.nlights;
+    world.lights[light_index] = light;
+    ++world.nlights;
+    return light_index;
+}
+
+// Change every box that represents this custom action, then refresh the live prompt once.
+inline void set_action_label(World& world, Host& host, int action_id, std::string_view label) {
+    bool changed = false;
+    for (Interact& interaction : world.inters) {
+        if (interaction.type == AC_CUSTOM && interaction.arg == action_id &&
+            interaction.label != label) {
+            interaction.label = label;
+            changed = true;
+        }
+    }
+    if (changed) {
+        host.refreshPrompt();
+    }
+}
+
+} // namespace dessendre
 
 // every world defines this once; the runtime's main() calls it (the runtime appends prop colliders to it)
 World& dessendreWorld();

@@ -1,0 +1,12 @@
+{
+  "name": "dessendre",
+  "version-string": "local",
+  "description": "Dessendre's C++26 world authoring library (native core)",
+  "homepage": "https://github.com/JustinWoodring/dessendre",
+  "license": "MIT",
+  "supports": "linux | osx",
+  "dependencies": [
+    { "name": "vcpkg-cmake", "host": true },
+    { "name": "vcpkg-cmake-config", "host": true }
+  ]
+}

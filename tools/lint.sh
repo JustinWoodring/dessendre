@@ -4,10 +4,12 @@
 #   lint.sh <world-dir> [--plan] [--all]      --plan also draws each zone top-down into .build/lint/<zone>.svg
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
+source "$HERE/tools/cpp_settings.sh"
 WORLD=$(cd "${1:-.}" && pwd)
 shift || true
 cd "$WORLD"
 mkdir -p .build
-clang++ -std=c++2b -O2 -march=native -I"$HERE/include" -I"$HERE/src" -o .build/dessendre-lint \
-  "$HERE/tools/lint/lint.cpp" "$HERE/src/material.cpp" "$HERE/src/content.cpp" "$HERE/src/persona.cpp" src/*.cpp
+"${CXX:-clang++}" "${native_cpp_flags[@]}" -o .build/dessendre-lint \
+  "$HERE/tools/lint/lint.cpp" "$HERE/src/material.cpp" "$HERE/src/content.cpp" \
+  "$HERE/src/persona.cpp" "$HERE/src/browser.cpp" src/*.cpp
 .build/dessendre-lint "$WORLD" "$@"

@@ -1,0 +1,9 @@
+@PACKAGE_INIT@
+
+if(@dessendre_needs_threads@)
+    include(CMakeFindDependencyMacro)
+    find_dependency(Threads)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/dessendre-targets.cmake")
+check_required_components(dessendre)

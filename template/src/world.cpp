@@ -4,8 +4,11 @@
 //
 // Order of things here: the room's numbers · materials · the house itself (one mesh) · what moves · the
 // content · the verbs · the World, handed to the runtime by dessendreWorld() at the end.
+#include <dessendre/browser.h>
 #include <dessendre/dessendre.h>
 #include <array>
+#include <optional>
+#include <utility>
 #include <algorithm>
 
 // ---------------------------------------------------------------- the room, in metres
@@ -20,7 +23,11 @@ static const V3 CANDLE{0.10f, 0.78f, -0.3f};                          // foot of
 static const V3 LAMP{-2.09f, 0.81f, -2.16f};                           // foot of the console lamp
 static const V3 MOON = norm(V3{-.64f,.155f,-.73f});                    // low in the north-west, through the picture window
 static float rnd01(uint32_t s){ return thr(s, 0x9e3779b9u); }        // a deterministic 0..1 from a seed: the same books every build
-static int g_candleLight = -1;                                        // the candle's light, which the verb switches
+static int candle_light_index = -1;
+static constexpr int candle_action_id = 1;
+static constexpr char candle_storage_key[] = "candle-lit";
+static constexpr char light_candle_label[] = "<b>E</b> &nbsp;·&nbsp; Light the candle";
+static constexpr char snuff_candle_label[] = "<b>E</b> &nbsp;·&nbsp; Snuff the candle";
 
 // ---------------------------------------------------------------- materials: the registration order is the id
 enum Mat : int { M_PLASTER, M_FLOOR, M_WOOD, M_STONE, M_SOOT, M_BRASS, M_WAX, M_WOOL, M_SPINE_0, M_SPINE_1, M_SPINE_2, M_SPINE_3, M_SPINE_4,
@@ -329,7 +336,8 @@ static void buildHouse(MeshBuilder& mb){
     w.cols.push_back({SX, -1.6f, X1, 1.6f});
     w.inters.push_back({SX - 0.1f, 0.f, -1.6f, SX + 0.35f, 1.9f, 1.6f, AC_INDEX, 0, "<b>E</b> &nbsp;·&nbsp; The shelf — what there is to read"});
     // what E can reach at the candle and the door
-    w.inters.push_back({CANDLE.x-.22f,.74f,CANDLE.z-.20f,CANDLE.x+.22f,1.15f,CANDLE.z+.20f,AC_CUSTOM,1,"<b>E</b> &nbsp;·&nbsp; Light the candle"});
+    w.inters.push_back({CANDLE.x-.22f,.74f,CANDLE.z-.20f,CANDLE.x+.22f,1.15f,CANDLE.z+.20f,
+                        AC_CUSTOM, candle_action_id, light_candle_label});
     w.inters.push_back({DOOR_X0 - 0.1f, 0.f, Z0 - 0.1f, DOOR_X1 + 0.1f, DOOR_H, Z0 + 0.3f, AC_SLEEP, 0, "<b>E</b> &nbsp;·&nbsp; Leave the parlour"});
     w.inters.push_back({CHAIR.x - 0.5f, 0.3f, CHAIR.z - 0.5f, CHAIR.x + 0.5f, 1.2f, CHAIR.z + 0.5f, AC_SIT, 0, "<b>E</b> &nbsp;·&nbsp; Sit by the fire"});
     // the walls keep the visitor in
@@ -341,15 +349,37 @@ static const Zone ZONES[2] = {
     {V3{-20, -0.5f, -20}, V3{20, 6, 20}, "THE NIGHT", "night", 1.5f},
     {V3{X0, 0, Z0}, V3{X1, H, Z1}, "THE PARLOUR", "parlour", 0.3f},
 };
-static void buildLights(){
-    World& w = dessendreWorld();
-    auto light = [&](V3 pos, V3 col, float radius, float intensity, bool flicker, int shadow, const char* name, bool sideways = false){
-        Light& L = w.lights[w.nlights++]; L.pos = pos; L.col = col; L.radius = radius; L.intensity = intensity; L.flicker = flicker; L.dynamic = true; L.shadow = shadow; L.name = name; L.sideways = sideways; return w.nlights - 1; };
-    light(FIRE, V3{1.f, 0.62f, 0.30f}, 4.f, 2.4f, true, 0, "fire", true);
-    light({TABLE.x,2.054f,TABLE.z}, {1.f,.87f,.70f}, 4.6f, 1.05f, false, 1, "pendant");
-    g_candleLight = light(CANDLE+V3{0,.27f,0}, {1.f,.78f,.45f}, 1.6f, .9f, true, -1, "candle");
-    Light& m = w.lights[w.nlights++]; m.pos = {0,0,0}; m.col = V3{0.50f, 0.66f, 1.f}; m.radius = 1.f; m.intensity = 0.74f; m.dynamic = true; m.shadow = 2; m.directional = true; m.dir = MOON; m.name = "moon";
-    light(LAMP+V3{0,.37f,.04f}, {1.f,.83f,.64f}, 2.75f, 1.30f, false, 3, "reading lamp");
+static bool build_lights(World& world) {
+    const Light fireplace{
+        .pos = FIRE, .col = V3{1.f, .62f, .30f}, .radius = 4.f, .intensity = 2.4f,
+        .flicker = true, .dynamic = true, .shadow = 0, .sideways = true, .name = "fire",
+    };
+    const Light pendant{
+        .pos = V3{TABLE.x, 2.054f, TABLE.z}, .col = V3{1.f, .87f, .70f}, .radius = 4.6f,
+        .intensity = 1.05f, .dynamic = true, .shadow = 1, .name = "pendant",
+    };
+    const Light candle{
+        .pos = CANDLE + V3{0, .27f, 0}, .col = V3{1.f, .78f, .45f}, .radius = 1.6f,
+        .intensity = .9f, .flicker = true, .dynamic = true, .name = "candle",
+    };
+    const Light moonlight{
+        .col = V3{.50f, .66f, 1.f}, .radius = 1.f, .intensity = .74f, .dynamic = true,
+        .shadow = 2, .directional = true, .dir = MOON, .name = "moon",
+    };
+    const Light reading_lamp{
+        .pos = LAMP + V3{0, .37f, .04f}, .col = V3{1.f, .83f, .64f}, .radius = 2.75f,
+        .intensity = 1.30f, .dynamic = true, .shadow = 3, .name = "reading lamp",
+    };
+
+    if (!dessendre::add_light(world, fireplace) || !dessendre::add_light(world, pendant)) {
+        return false;
+    }
+    const std::optional<int> candle_slot = dessendre::add_light(world, candle);
+    if (!candle_slot) {
+        return false;
+    }
+    candle_light_index = *candle_slot;
+    return dessendre::add_light(world, moonlight) && dessendre::add_light(world, reading_lamp);
 }
 
 // ---------------------------------------------------------------- what moves: two fires
@@ -358,16 +388,16 @@ static void flame(MeshBuilder& dst, V3 p, float s, float ph, float t, float yaw)
     dst.sprite(p, 0.075f*s, 0.24f*s*fl, yaw, M_FLAME);
     dst.sprite(p + V3{0, 0.03f, 0}, 0.045f*s, 0.16f*s*fl, yaw, M_FLAME);
 }
-static bool g_candleLit = false;
+static bool candle_is_lit = false;
 static void buildDynamic(MeshBuilder& dst, float t, float camYaw, const DynState& st, DynRanges& ranges){
     dst.clear(); const float yaw = camYaw;
     ranges.cast = ranges.cards = 0;                                        // nothing here casts: flames and glows are blended
     for (int k = 0; k < 9; k++){ float a = k*0.897f + 0.3f, rr = 0.08f + 0.2f*rnd01((uint32_t)k*9u + 1u); flame(dst, FIRE + V3{-0.05f + std::cos(a)*rr*0.4f, 0.0, std::sin(a)*rr}, 2.6f + 1.2f*rnd01((uint32_t)k*5u + 2u), 1.1f*(float)k, t, yaw); }
-    if (g_candleLit) flame(dst, CANDLE + V3{0,.27f,0}, .45f, 2.f, t, yaw);
+    if (candle_is_lit) flame(dst, CANDLE + V3{0,.27f,0}, .45f, 2.f, t, yaw);
     // a glow centred on its light: the engine's sprite() centres a quad on the point it is given
     auto halo = [&](V3 p, float s){ dst.sprite(p, s, s, yaw, M_GLOW); };
     halo(FIRE + V3{0.f, 0.35f, 0.f}, 1.4f);                       // at the fire's depth: seen obliquely, the quad stays within the breast
-    if (g_candleLit) halo(CANDLE + V3{0,.27f,0}, .30f);
+    if (candle_is_lit) halo(CANDLE + V3{0,.27f,0}, .30f);
     ranges.blend = (int)dst.v.size();
 }
 
@@ -375,26 +405,45 @@ static void buildDynamic(MeshBuilder& dst, float t, float camYaw, const DynState
 static bool init(const char* assetRoot){
     registerMaterials();
     World& w = dessendreWorld();
-    const MdSource sources[1] = { {"journals", "journal", true} };
-    const char* contentRoot = std::getenv("DESSENDRE_CONTENT"); std::string root = contentRoot ? contentRoot : "/content";
-    loadMarkdown(root.c_str(), sources, 1, w.entries);
+    constexpr std::array sources{MdSource{"journals", "journal", true}};
+    const char* content_root = std::getenv("DESSENDRE_CONTENT");
+    const std::string root = content_root ? content_root : "/content";
+    loadMarkdown(root, sources, w.entries);
     w.readEntries.assign(w.entries.size(), false);
     std::string why;
     if (!personaParse(readFileStr(root + "/curator.md"), w.persona, &why)) printf("parlour: curator.md: %s\n", why.c_str());
     w.persona.clerkName = "The Clerk"; w.persona.visitorName = "Visitor"; w.persona.askPlaceholder = "Ask the Host…"; w.persona.endName = "The Keeper";
-    buildLights();
-    return true;
+    return build_lights(w);
 }
-// the verbs that are this world's own: the candle
-static void onAction(int arg, Host& host){
-    if (arg == 1){
-        g_candleLit = !g_candleLit; host.setLightBase(g_candleLight, g_candleLit ? 0.9f : 0.f); if (g_candleLit) host.bell();
-        host.toast(g_candleLit ? "The candle is lit." : "The candle is out.");
-        for (Interact& it : dessendreWorld().inters) if (it.type == AC_CUSTOM && it.arg == 1) it.label = g_candleLit ? "<b>E</b> &nbsp;·&nbsp; Snuff the candle" : "<b>E</b> &nbsp;·&nbsp; Light the candle";
-        host.refreshPrompt();
+static void set_candle_lit(bool lit, Host& host) {
+    candle_is_lit = lit;
+    host.setLightBase(candle_light_index, lit ? 0.9f : 0.f);
+    dessendre::set_action_label(dessendreWorld(), host, candle_action_id,
+                               lit ? snuff_candle_label : light_candle_label);
+}
+
+static void on_action(int action_id, Host& host) {
+    if (action_id != candle_action_id) {
+        return;
     }
+    set_candle_lit(!candle_is_lit, host);
+    if (candle_is_lit) {
+        host.bell();
+    }
+    host.toast(candle_is_lit ? "The candle is lit." : "The candle is out.");
+    // Storage may be disabled. The room still responds to the action.
+    (void)dessendre::browser::storage_set(dessendreWorld().id, candle_storage_key,
+                                         candle_is_lit ? "on" : "off");
 }
-static void tick(float, Host& host){ static bool first = true; if (!first) return; first = false; host.setLightBase(g_candleLight, 0.f); }   // the candle begins unlit
+
+static void tick(float, Host& host) {
+    static bool needs_initial_candle_state = true;
+    if (!std::exchange(needs_initial_candle_state, false)) {
+        return;
+    }
+    const auto saved = dessendre::browser::storage_get(dessendreWorld().id, candle_storage_key);
+    set_candle_lit(saved && *saved == "on", host);
+}
 static int zoneAt(V3 p){ return p.x > X0 && p.x < X1 && p.z > Z0 && p.z < Z1 && p.y < H ? 1 : 0; }
 
 World& dessendreWorld(){
@@ -405,7 +454,12 @@ World& dessendreWorld(){
         w.grade.exposure = 1.75f; w.grade.probeGain = 1.2f; w.grade.skyGain = 0.14f; w.grade.moonDir = MOON;
         w.zones = ZONES; w.nZones = 2;
         w.shelves = {{"journal", "Journal"}};
-        w.init = init; w.buildStatic = buildHouse; w.buildDynamic = buildDynamic; w.zoneAt = zoneAt; w.onAction = onAction; w.tick = tick;
+        w.init = init;
+        w.buildStatic = buildHouse;
+        w.buildDynamic = buildDynamic;
+        w.zoneAt = zoneAt;
+        w.onAction = on_action;
+        w.tick = tick;
         w.footstep = [](float, float, int z) -> const char* { return z == 1 ? "wood" : "stone"; };
         return w;
     }();

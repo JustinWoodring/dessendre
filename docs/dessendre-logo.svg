@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title description">
+  <title id="title">Dessendre</title>
+  <desc id="description">A lit arched doorway above three descending steps.</desc>
+  <rect x="4" y="4" width="152" height="152" rx="32" fill="#172a2b"/>
+  <path d="M46 105V61a34 34 0 0 1 68 0v15" fill="none" stroke="#f4e6ca" stroke-width="6" stroke-linecap="round"/>
+  <path d="M46 105h26v11h19v11h19v11h15" fill="none" stroke="#f4e6ca" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M80 48c1 10 5 14 15 15-10 1-14 5-15 15-1-10-5-14-15-15 10-1 14-5 15-15Z" fill="#f6b75f"/>
+</svg>

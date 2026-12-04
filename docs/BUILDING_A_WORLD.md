@@ -1,11 +1,11 @@
 # Building a world
 
-From nothing to a room someone can walk into, in the order the template was written. Every snippet is in
-`template/src/world.cpp`; read it alongside.
+From a fresh checkout to a room someone can walk into. Keep [`template/src/world.cpp`](../template/src/world.cpp)
+open as a reference; the snippets below isolate one idea at a time.
 
 ## 0. Start
 
-Install Emscripten, Clang with C++23 support, and Python 3.11+. From the Dessendre checkout,
+Install Emscripten (6.0.13 in CI), Clang (LLVM 23 in CI), and Python 3.11+. From the Dessendre checkout,
 `python3 -m pip install -r tools/requirements.txt` installs the YAML parser (use a virtual environment where needed).
 
 ```bash
@@ -21,9 +21,10 @@ A world begins as constants in metres. Write the room's extent, its height, wher
 are, where the fire is, where the moon is:
 
 ```cpp
-static constexpr float X0 = -3.f, X1 = 3.f, Z0 = -2.5f, Z1 = 2.5f, H = 3.2f, WT = 0.25f;
-static const V3 FIRE{-3.08f, 0.24f, 0.f};
-static const V3 MOON = norm(V3{-.64f, .155f, -.73f});
+constexpr float room_west_edge = -3.f; // Metres along the X axis.
+constexpr float room_east_edge = 3.f;
+const V3 fireplace_position{-3.08f, 0.24f, 0.f};
+const V3 moon_direction = norm(V3{-.64f, .155f, -.73f});
 ```
 
 Draw it first if the room is not trivial: `tools/lint.sh . --plan` writes one top-down drawing per zone into
@@ -101,14 +102,26 @@ license, and changes alongside the packed files, and commit or stage those files
 ## 4. The light
 
 ```cpp
-Light& L = w.lights[w.nlights++]; L.pos = FIRE; L.col = V3{1.f, 0.62f, 0.30f}; L.radius = 4.f; L.intensity = 2.4f;
-L.flicker = true; L.dynamic = true; L.shadow = 0; L.sideways = true; L.name = "fire";
+const std::optional<int> fireplace_light_index = dessendre::add_light(world, Light{
+    .pos = fireplace_position,
+    .col = V3{1.f, 0.62f, 0.30f},
+    .radius = 4.f,
+    .intensity = 2.4f,
+    .flicker = true,
+    .dynamic = true,
+    .shadow = 0,
+    .sideways = true,
+    .name = "fire",
+});
 ```
 
 A fire is a point light of a warm colour with `flicker`, casting one of the four shadow maps; a wall fire
 looks along the wall (`sideways`). The moon is `directional` with `dir` toward it and a slot of its own. A
 candle is a small light the world switches through `Host::setLightBase`. The lamps provide local pools
 of light and the bake carries the indirect light. Tune the lights together with `grade.exposure`.
+
+`add_light` returns an empty result when the renderer has no more light slots. Keep the index only
+when you need to switch or dim the light, and check it before use.
 
 Zones are the bake's volumes and the page's rooms: `{mn, mx, label, key, probeSpacing}` with index 0 the
 outdoors. A zone's `key` names its ambient bed, its suggested questions and its enter line.
@@ -142,16 +155,23 @@ description = "What a world is for."
 +++
 ```
 
-`init` loads it: `loadMarkdown(root, sources, n, w.entries)` with a `MdSource{subdir, kind, recursive}` per
-kind; `w.shelves` lists the kinds in display order. The guide is one markdown file (`personaParse`);
-objects examined full-screen are `Exhibit`s the world fills from wherever its facts live (the Atelier reads
-them from `content/honours/*.md` through `loadRecords`).
+In `init`, give `loadMarkdown(content_root, sources, world.entries)` a `std::array` of
+`MdSource{subdir, kind, recursive}` values. The loader takes a `std::span`, so no separate count is needed.
+`world.shelves` lists the kinds in display order.
+
+The guide reads one Markdown file (`personaParse`). Full-screen `Exhibit` values come from wherever the
+world's facts live. The Atelier, for example, reads `content/honours/*.md` through `loadRecords`.
 
 ## 7. The verbs
 
-Everything the runtime does is in `ActType`. What is yours goes through `AC_CUSTOM` and `onAction`:
-the template's candle is the whole pattern — flip a flag, `host.setLightBase`, `host.toast`, rewrite the
-box's label, `host.refreshPrompt()`.
+Everything the runtime does is in `ActType`. What is yours goes through `AC_CUSTOM` and `World::onAction`.
+The template gives the candle a named action ID, updates its light through `host.setLightBase`, and calls
+`dessendre::set_action_label(world, host, candle_action_id, label)` to update its prompt without searching
+the interaction list yourself.
+
+The candle also shows how optional browser state fits: `on_action` saves it, and the first `tick` reads it
+back. Missing or blocked storage leaves a working, unlit candle. See [Browser APIs](BROWSER.md) for HTTP,
+server-sent events, and WebSockets.
 
 ## 8. Bake, build, look
 

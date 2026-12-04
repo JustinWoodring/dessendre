@@ -47,7 +47,7 @@ colliders to `cols` after `buildStatic` — hand back a mutable reference (a fun
 | `seats` | `Seat{eye, yawDeg, id, pitch}`: where **E → sit** takes the eye. `yawDeg` is where the visitor looks (0 faces −z, 90 faces +x, 180 faces +z) |
 | `props` | `Prop{model, pos, yaw, h, roll, node, dye, collide}`: one glTF placement. Its bounds land bottom-centred on `pos`, scaled to `h` and turned `yaw` degrees. The model’s +z axis turns to `(sin yaw, cos yaw)` on the floor; if +z is the chair’s front, a seat faces the same way at `yawDeg = 180 - yaw`. Set `node` to use that node’s bounds instead of the model’s. `collide` adds the placed bounds as a collider unless the prop is over 4 m across. |
 | `models` | `WorldModel{dir, castShadow}`: the glTF folders under `assets/models/`, by index. A light's own fixture should not cast (`castShadow = false`) |
-| `lights`, `nlights` | `Light` (scene.h): position, colour, radius (0 = a point light with no reach limit; a directional light has radius −1... see below), intensity, flicker, shadow slot (−1 = none; 0–3), `directional` + `dir` for the moon, `sideways` for a wall fire, a name |
+| `lights`, `nlights` | Filled through `dessendre::add_light(world, light)`, which returns the slot or `std::nullopt` when full. `Light` (`scene.h`) has position, colour, radius, intensity, flicker, shadow slot (−1 = none; 0–3), `directional` + `dir` for the moon, `sideways` for a wall fire, and a name. |
 | `zones`, `nZones` | `Zone{mn, mx, label, key, probeSpacing}`: index 0 is the outdoors. A zone is the unit the light is baked in (light never leaks through a wall from one zone into the next); its `key` names its ambient bed, its suggested questions and its enter line |
 
 ### The content
@@ -86,6 +86,13 @@ colliders to `cols` after `buildStatic` — hand back a mutable reference (a fun
 `refreshPrompt()` after changing an `Interact`'s label · `setLightBase(index, intensity)` for a light the
 world switches or dims · `lite()`, `setLite(on)`.
 `openPanel(id)` opens a world-owned HTML `<dialog>` and suspends game input until it closes. World scripts and styles in `ui/` are inlined after the engine's UI.
+
+Use `dessendre::set_action_label(world, host, action_id, label)` to update the prompt for all boxes using a
+custom action. Use literal or correctly escaped HTML for labels.
+
+Worlds can include `<dessendre/browser.h>` to opt into [HTTP, local storage, SSE, or WebSockets](BROWSER.md).
+Receive messages in `tick`, where the world owns its state and can update lights, props, or other live data.
+Do not depend on a browser call from `init` or `buildStatic`: those hooks also run in native tools.
 
 ### The actions
 

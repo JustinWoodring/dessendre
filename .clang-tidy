@@ -1,0 +1,11 @@
+# Focus the gate on pointer lifetime and ownership, not legacy style.
+Checks: >-
+  -*,
+  clang-analyzer-core.StackAddressEscape,
+  clang-analyzer-cplusplus.NewDelete,
+  clang-analyzer-cplusplus.NewDeleteLeaks,
+  clang-analyzer-unix.Malloc,
+  clang-analyzer-unix.MismatchedDeallocator
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(^|/)(include/dessendre|src|tools|template/src)/'
+ExcludeHeaderFilterRegex: '(^|/)stb_image[.]h$'

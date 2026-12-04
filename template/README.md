@@ -14,4 +14,7 @@ Read `src/world.cpp` top to bottom: the room's numbers, the materials, the house
 what moves, the content, the verbs, and the `World` the runtime is handed. `content/curator.md` is the guide;
 `content/journals/*.md` is the shelf; `world.yaml` supplies the page's guide and audio settings.
 
+Light the candle and reload: the room remembers it if local storage is available. The action still works
+with storage blocked. See `on_action` and `tick` in `src/world.cpp` for the opt-in calls.
+
 To start a world of your own, run `tools/new_world.sh ~/Projects/my-world` from the Dessendre checkout.

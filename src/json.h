@@ -1,6 +1,7 @@
 // json.h — a tiny, bounds-checked JSON reader (every lookup on a missing index returns a static null).
 // Shared by the glTF loader, the light baker and the content manifests.
 #pragma once
+#include "file.h"
 #include <string>
 #include <vector>
 #include <utility>
@@ -56,14 +57,6 @@ struct JParser {
         return num();
     }
 };
-inline std::string readFileStr(const std::string& path){
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) return {};
-    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-    std::string s((size_t)n, 0);
-    if (n) fread(s.data(), 1, (size_t)n, f);
-    fclose(f); return s;
-}
 inline bool jsonParseFile(const std::string& path, J& out){
     std::string src = readFileStr(path);
     if (src.empty()) return false;

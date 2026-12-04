@@ -1,4 +1,4 @@
-// eng.h — math and mesh building (C++23). No GL: the light baker compiles the same world natively.
+// eng.h — math and mesh building. No GL: the light baker compiles the same world natively.
 #pragma once
 #include <cmath>
 #include <cstdio>

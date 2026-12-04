@@ -20,12 +20,14 @@ From the engine checkout, choose the check that exercises your change:
 
 | Change | Check |
 | --- | --- |
+| C++ changes | `tools/check_cpp.sh` with LLVM 23 (`clang-format` and `clang-tidy`) and the active Emscripten SDK. Format maintained files with `clang-format -i <file>`. |
 | Journal Markdown | `node --test tools/test_markdown.js` (CI uses Node.js 24). |
 | Runtime, renderer, or browser UI | `./tools/build.sh ../my-world`, then reload the served world and try the changed behavior. For input or overlays, check keyboard focus and the relevant touch or desktop controls. |
+| Browser services | `tools/test_browser.sh` for the real Wasm/browser bridge and loopback HTTP, SSE, and WebSocket endpoints. |
 | Geometry, placement, or bake tools | `./tools/lint.sh ../my-world --plan` for spatial findings, and `./tools/build.sh ../my-world --bake` when checking baked lighting. |
 | Scaffolding or packaging | Run `./tools/new_world.sh ../fresh-world` into a new directory, then `./tools/export.sh ../fresh-world ../site-preview`. Serve the preview and open it over HTTP. |
 
-[CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) tests the Markdown renderer and builds, audits, and exports a fresh Parlour on Ubuntu. WebGPU and the voice download are not required to check the engine’s standard path.
+[CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) runs the C++ checks, exercises browser services and Markdown, and builds, audits, and exports a fresh Parlour on Ubuntu. The formatter gates the maintained content and browser code; static analysis covers engine, starter, and native-tool translation units. See [C++ conventions](AGENTS.md) for naming, ownership, and example style. WebGPU and the voice download aren’t needed for these checks.
 
 ## Open a pull request
 

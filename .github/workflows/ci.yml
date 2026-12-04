@@ -11,7 +11,11 @@ permissions:
 jobs:
   parlour:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      CXX: clang++-23
+      CLANG_FORMAT: clang-format-23
+      CLANG_TIDY: clang-tidy-23
     steps:
       - uses: actions/checkout@v6
         with:
@@ -23,13 +27,33 @@ jobs:
         with:
           python-version: '3.12'
       - run: node --test tools/test_markdown.js
-      - name: Scaffold, bake, build, and audit the Parlour
+      - name: Install LLVM 23 and Emscripten 6.0.13
         shell: bash
         run: |
-          python -m pip install -r tools/requirements.txt
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/keyrings/llvm.asc >/dev/null
+          echo 'deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-23 clang-format-23 clang-tidy-23
+          python -m pip install -r tools/requirements.txt aiohttp playwright
           git clone --depth 1 --branch 6.0.13 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
           "$RUNNER_TEMP/emsdk/emsdk" install 6.0.13
           "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.13
+      - name: Check C++ formatting and static analysis
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          tools/check_cpp.sh
+      - name: Test CMake package consumers
+        run: bash tests/package/check.sh
+      - name: Test the browser API in Chromium
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          export DESSENDRE_CHROMIUM=/usr/bin/google-chrome
+          bash tools/test_browser.sh
+      - name: Scaffold, bake, build, and audit the Parlour
+        shell: bash
+        run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           tools/new_world.sh "$RUNNER_TEMP/parlour"
           tools/lint.sh "$RUNNER_TEMP/parlour"

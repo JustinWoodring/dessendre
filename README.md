@@ -1,8 +1,10 @@
 # Dessendre
 
+<img src="docs/dessendre-logo.svg" width="112" alt="Dessendre: a lit arched doorway above descending steps">
+
 [![Dessendre CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) · [MIT License](LICENSE)
 
-**A C++23 engine for walkable 3D worlds on the web.** Dessendre gives you the tools of a game engine: WebGL2 rendering, baked lighting, first-person controls, collision, and interactions. Use them to build a game, an exhibition, or a website people can explore as a place.
+**A C++26 engine for walkable 3D worlds on the web.** Dessendre gives you the tools of a game engine: WebGL2 rendering, baked lighting, first-person controls, collision, and interactions. Use them to build a game, an exhibition, or a website people can explore as a place.
 
 Describe the world in C++ and ship it as static files. Dessendre also provides interfaces for reading and talking to a guide. No application server or frontend framework required.
 
@@ -12,7 +14,7 @@ Dessendre is pronounced *dess on druh*.
 
 ## Build your first room
 
-Install **Emscripten** (`em++`, CI uses 6.0.13), **Clang** with C++23 support, and **Python 3.11+**. Use a virtual environment for the Python dependencies if your system requires it. From the Dessendre checkout:
+Install **Emscripten** (CI uses 6.0.13), **Clang** (CI uses LLVM 23), and **Python 3.11+**. Use a virtual environment for the Python dependencies if your system requires it. From the Dessendre checkout:
 
 ```bash
 python3 -m pip install -r tools/requirements.txt
@@ -31,6 +33,7 @@ Just want to look around? Download `parlour-site` from a successful [CI run](htt
 - **Scene building:** mesh primitives, procedural and image-based materials, glTF props, cloth, and a spatial audit for issues like intersecting props or gaps in reachable floors.
 - **Visiting:** first-person keyboard and touch controls, collision, configurable room arrivals, accessible overlays, reduced motion, and a lighter rendering mode.
 - **Reading and sound:** journals from Markdown, a guide that can answer from your own content, room audio, and optional browser-local voice. Subtitles and retrieval work without WebGPU or the voice model.
+- **Optional browser services:** make HTTP requests, subscribe to server-sent events, exchange WebSocket messages, or save local preferences from C++. The Parlour uses storage to remember its candle and doesn’t need a backend.
 
 **Your world** supplies geometry, materials, lights, content, and custom interactions through `dessendreWorld()`. Start at [the Parlour source](template/src/world.cpp) and [the world contract](docs/WORLD_CONTRACT.md). **Dessendre** runs the world and builds the static release under `.build/web/`.
 
@@ -48,7 +51,10 @@ Start with the Parlour if you want to build a room. Read [the Atelier engineerin
 - [World contract](docs/WORLD_CONTRACT.md) — the C++ hooks, content, and page configuration.
 - [Engine architecture](docs/ARCHITECTURE.md) — rendering, lighting, and runtime internals.
 - [Tools](docs/TOOLS.md) and [publishing](docs/PUBLISHING.md) — the build, bake, audit, and static hosting.
+- [Browser APIs](docs/BROWSER.md) — connect a request or live stream to world state without a JavaScript framework.
+- [Use Dessendre as a library](docs/PACKAGING.md) — consume the engine’s C++ code through CMake or a local vcpkg overlay.
 - [Contributing](CONTRIBUTING.md) — report a bug, choose a local check, or send a pull request.
+- [C++ conventions](AGENTS.md) — how to write readable, safe-by-default engine code.
 
 ## License
 

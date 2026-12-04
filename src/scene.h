@@ -5,7 +5,10 @@
 #include <vector>
 
 struct Light {
-    V3 pos; V3 col; float radius; float intensity;
+    V3 pos{};
+    V3 col{};
+    float radius = 0.f;
+    float intensity = 0.f;
     bool flicker = false;         // waxes and wanes a little
     bool dynamic = false;         // evaluated live (optionally with a shadow map) instead of baked into the probes
     int shadow = -1;              // shadow map index when it casts

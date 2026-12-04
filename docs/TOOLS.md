@@ -10,7 +10,7 @@ the bake, if `assets/bake/probes.bin` is missing or `--bake` is given; the shell
 (`make_shell.py`); then one `em++`:
 
 ```
-em++ -std=c++2b -O2 -sSINGLE_FILE=0 … --preload-file .build/preload@/ \
+em++ -std=c++26 -O2 -sSINGLE_FILE=0 … --preload-file .build/preload@/ \
      src/runtime.cpp src/render.cpp … <world>/src/*.cpp -o .build/web/index.js
 ```
 
@@ -74,6 +74,12 @@ Inlines `world.yaml` as a script setting `window.DessendreWorld`, then `ui/*.css
 `ui/*.js` by name order into `src/shell.html`'s `{{{ CONFIG }}}`, `{{{ CSS }}}` and `{{{ JS }}}`.
 `{{{ SCRIPT }}}` is filled by `pack_web.py` in the final HTML. `make_shell.py` refuses literal script end
 tags in inlined modules and writes `.build/shell.html` for packaging.
+
+## `tools/check_cpp.sh`
+
+Runs `clang-format` on the maintained C++ subset and `clang-tidy`/Clang Static Analyzer with the
+native and Emscripten compiler flags. Use LLVM 23 and an activated SDK. This is separate from the
+spatial audit above; see [Contributing](../CONTRIBUTING.md#work-on-a-change) for the check to run.
 
 ## `node --test tools/test_markdown.js`
 
