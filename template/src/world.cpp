@@ -6,6 +6,8 @@
 // content · the verbs · the World, handed to the runtime by dessendreWorld() at the end.
 #include <dessendre/browser.h>
 #include <dessendre/dessendre.h>
+#include "coast.h"
+#include "telephone.h"
 #include <array>
 #include <optional>
 #include <utility>
@@ -15,12 +17,18 @@
 static constexpr float X0 = -3.f, X1 = 3.f, Z0 = -2.5f, Z1 = 2.5f;   // the floor's extent
 static constexpr float H = 3.2f, WT = 0.25f;                          // the ceiling's height, a wall's thickness
 static constexpr float DOOR_X0 = 0.6f, DOOR_X1 = 1.6f, DOOR_H = 2.25f;   // in the north wall
+static constexpr float door_casing_width = .085f;
 static constexpr float WIN_X0 = -0.2f, WIN_X1 = 1.4f, WIN_Y0 = 0.9f, WIN_Y1 = 2.4f;   // in the south wall
 static constexpr float VIEW_X0 = -2.43f, VIEW_X1 = -0.48f, VIEW_Y0 = 1.06f, VIEW_Y1 = 2.61f;
 static const V3 FIRE{-3.08f, 0.24f, 0.f};                             // the hearth's fire, in the west wall
-static const V3 TABLE{0.2f, 0.f, -0.3f};                              // the table, under the pendant
-static const V3 CANDLE{0.10f, 0.78f, -0.3f};                          // foot of the candlestick
-static const V3 LAMP{-2.09f, 0.81f, -2.16f};                           // foot of the console lamp
+static const V3 TABLE{-1.15f, 0.f, .03f};                            // hearth-side table, away from the walking lane
+static const V3 CANDLE = TABLE + V3{-.10f, .78f, 0.f};                // foot of the candlestick
+static const V3 LAMP{-2.09f, .81f, -2.16f};                           // foot of the console lamp
+static const V3 pendant_position{.16f, 0.f, -.22f};                   // central fixture, independent of furniture
+static const V3 pendant_bulb = pendant_position + V3{0.f, 2.24f, 0.f};
+static const V3 pendant_switch{1.91f, 1.27f, Z0 + .025f};             // beside the open door
+static const V3 window_table{-1.64f, 0.f, -2.165f};
+static const V3 telephone_position = window_table + V3{.43f, .81f, .035f};
 static const V3 MOON = norm(V3{-.64f,.155f,-.73f});                    // low in the north-west, through the picture window
 static float rnd01(uint32_t s){ return thr(s, 0x9e3779b9u); }        // a deterministic 0..1 from a seed: the same books every build
 static int candle_light_index = -1;
@@ -28,15 +36,23 @@ static constexpr int candle_action_id = 1;
 static constexpr char candle_storage_key[] = "candle-lit";
 static constexpr char light_candle_label[] = "<b>E</b> &nbsp;·&nbsp; Light the candle";
 static constexpr char snuff_candle_label[] = "<b>E</b> &nbsp;·&nbsp; Snuff the candle";
+static int pendant_light_index = -1;
+static bool pendant_is_on = true;
+static constexpr float pendant_intensity = .89f;
+static constexpr int pendant_action_id = 2;
+static constexpr char pendant_on_label[] = "<b>E</b> &nbsp;·&nbsp; Switch off the ceiling light";
+static constexpr char pendant_off_label[] = "<b>E</b> &nbsp;·&nbsp; Switch on the ceiling light";
+static CoastMaterials coast_materials;
 
 static constexpr char atelier_print[] = "art/atelier-foyer.jpg";
 static constexpr char dessendre_print[] = "art/dessendre-mark.png";
 enum class ExhibitId { atelier, dessendre };
+enum class ParlourModel { mantel_clock, brass_vase };
 
 // ---------------------------------------------------------------- materials: the registration order is the id
 enum Mat : int { M_PLASTER, M_FLOOR, M_WOOD, M_STONE, M_SOOT, M_BRASS, M_WAX, M_WOOL, M_SPINE_0, M_SPINE_1, M_SPINE_2, M_SPINE_3, M_SPINE_4,
                  M_GLASS, M_FLAME, M_GLOW, M_SKY, M_CEILING, M_TRIM, M_UPHOLSTERY, M_SHADE,
-                 M_HILLS, M_PINES, M_MEADOW, M_ATELIER_PRINT, M_DESSENDRE_PRINT };
+                 M_ATELIER_PRINT, M_DESSENDRE_PRINT, M_THROW, M_CUP, M_BULB_LIT, M_BAKELITE };
 
 // a texture of one's own: boards along u, six to the tile, each with its tone and grain, a seam between
 static void texPlanks(float u, float v, float* o){
@@ -92,14 +108,21 @@ static void registerMaterials(){
     MatDef upholstery = matDefSynth("blue-green upholstery", SynthSet{texCanvas, nullptr, nullptr, nullptr, 256, 256, true}, V3{.28f,.55f,.61f}, .83f, 0.f, 2.f, PR_WORLD, MM_SURF);
     upholstery.sheen = .17f; push(upholstery);
     push(matDefSynth("lit linen", SynthSet{texCanvas, nullptr, nullptr, nullptr, 128, 128, true}, V3{1.f,.86f,.73f}, .84f, 0.f, 2.f, PR_WORLD, MM_EMISSIVE, .33f));
-    push(matDefSynth("moonlit hills", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true}, V3{.071f,.15f,.24f}, .96f, 0.f, .13f, PR_WORLD, MM_EMISSIVE, .64f));
-    push(matDefSynth("pines at night", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true}, V3{.032f,.086f,.105f}, .96f, 0.f, .6f, PR_WORLD, MM_EMISSIVE, .39f));
-    push(matDefSynth("night meadow", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true}, V3{.062f,.103f,.11f}, .98f, 0.f, .4f, PR_WORLD, MM_EMISSIVE, .18f));
     push(matDefFiles("The Atelier print", atelier_print, nullptr, nullptr, WHITE, .9f, 0.f, 1.f,
                      PR_UV, MM_EMISSIVE, .32f));
     push(matDefFiles("Dessendre mark", dessendre_print, nullptr, nullptr, WHITE, .9f, 0.f, 1.f,
                      PR_UV, MM_EMISSIVE, .38f));
-    matDefMut(M_FLOOR).reflection = .13f;
+    // Keep the textile colour in albedo rather than a high-frequency bump map.
+    push(matDefSynth("rust wool throw", SynthSet{texCanvas, nullptr, nullptr, nullptr, 256, 256, true},
+                     V3{.67f,.29f,.18f}, .94f, 0.f, 1.3f, PR_WORLD, MM_SURF));
+    push(matDefSynth("cream stoneware", SynthSet{texPaper, nullptr, nullptr, nullptr, 128, 128, true},
+                     V3{.78f,.65f,.49f}, .46f, 0.f, 1.f, PR_WORLD, MM_SURF));
+    push(matDefSynth("lit pendant bulb", SynthSet{texWhite, nullptr, nullptr, nullptr, 4, 4, false},
+                     V3{1.f,.81f,.60f}, .48f, 0.f, 1.f, PR_UV, MM_EMISSIVE, 2.8f));
+    push(matDefSynth("black-brown Bakelite", SynthSet{texWhite, nullptr, nullptr, nullptr, 4, 4, false},
+                     V3{.17f,.105f,.075f}, .30f, 0.f, 1.f, PR_UV, MM_SURF));
+    coast_materials = register_coast_materials();
+    matDefMut(M_FLOOR).reflection = .07f;
     for (int m : {M_FLAME, M_GLOW}) matDefMut(m).additive = true;
 }
 
@@ -203,6 +226,80 @@ static void tableLamp(MeshBuilder& mb){
     mb.torus(LAMP + V3{0,.655f,0}, .142f, .005f, 24, 6, M_BRASS);
 }
 
+static void add_doorway(MeshBuilder& mesh, World& world) {
+    constexpr float jamb_inset = .038f;
+    constexpr float inside_edge = Z0 + .052f;
+    constexpr float outside_edge = Z0 - WT - .026f;
+    constexpr float head_bottom = DOOR_H - jamb_inset;
+    constexpr float left_jamb = DOOR_X0 + jamb_inset;
+    constexpr float right_jamb = DOOR_X1 - jamb_inset;
+    constexpr int vertical_faces = 0b001111;
+
+    // The solid lining overlaps the plaster reveal. Its exposed faces are inside
+    // the opening, never on the wall's jamb or soffit planes.
+    mesh.boxFaces({DOOR_X0 - door_casing_width, 0.f, outside_edge},
+                  {left_jamb, head_bottom, inside_edge}, M_WOOD, vertical_faces);
+    mesh.boxFaces({right_jamb, 0.f, outside_edge},
+                  {DOOR_X1 + door_casing_width, head_bottom, inside_edge}, M_WOOD, vertical_faces);
+    mesh.box({DOOR_X0 - door_casing_width, head_bottom, outside_edge},
+             {DOOR_X1 + door_casing_width, DOOR_H + .082f, inside_edge}, M_WOOD);
+    mesh.boxFaces({left_jamb, -.01f, outside_edge - .038f},
+                  {right_jamb, .027f, inside_edge + .074f}, M_STONE, vertical_faces | 0b100000);
+
+    // Hinge the leaf just inside the jamb. The knob, panel faces, and hinges all
+    // stand off the slab, and its collider follows the open leaf.
+    constexpr float leaf_left = left_jamb - .006f;
+    constexpr float leaf_right = leaf_left + .048f;
+    constexpr float leaf_hinge = inside_edge + .018f;
+    constexpr float leaf_end = Z0 + .93f;
+    mesh.box({leaf_left, .035f, leaf_hinge}, {leaf_right, head_bottom - .045f, leaf_end}, M_WOOD);
+    for (const V2 panel : {V2{.22f, .96f}, V2{1.16f, 1.96f}}) {
+        mesh.box({leaf_right - .008f, panel.x, leaf_hinge + .10f},
+                 {leaf_right + .011f, panel.y, leaf_end - .11f}, M_TRIM);
+    }
+    for (float height : {.38f, 1.81f}) {
+        mesh.cyl({left_jamb + .006f, height, inside_edge + .008f}, .016f, .086f, 8, M_BRASS);
+    }
+    mesh.sphere({leaf_right + .027f, 1.055f, leaf_end - .09f}, .034f, 8, 12, M_BRASS);
+    world.cols.push_back({leaf_left, leaf_hinge, leaf_right + .037f, leaf_end});
+}
+
+static void add_table_setting(MeshBuilder& mesh) {
+    const V3 cup = TABLE + V3{.20f, .763f, .145f};
+    const std::array cup_profile{V2{0.f, 0.f}, V2{.045f, 0.f}, V2{.062f, .064f},
+                                 V2{.058f, .071f}, V2{.053f, .065f}, V2{.039f, .01f},
+                                 V2{0.f, .01f}};
+    mesh.lathe(cup, cup_profile.data(), cup_profile.size(), 24, M_CUP);
+    mesh.disc(cup + V3{0.f, .048f, 0.f}, .048f, 24, M_SPINE_3);
+    MeshBuilder handle;
+    handle.torus({}, .023f, .006f, 12, 6, M_CUP);
+    mesh.add(handle, M4::mul(M4::translate(cup + V3{.070f, .038f, 0.f}), M4::rotX(PI*.5f)));
+
+    MeshBuilder notebook;
+    notebook.box({-.105f, 0.f, -.072f}, {.105f, .032f, .072f}, M_SPINE_1);
+    notebook.boxFaces({-.095f, .006f, -.074f}, {.095f, .026f, .056f}, M_WAX, 1);
+    mesh.add(notebook, M4::mul(M4::translate(TABLE + V3{-.21f, .764f, .23f}), M4::rotY(.22f)));
+}
+
+static void drape_throw(MeshBuilder& chair) {
+    // Chair-local profile: from the cushion, over the arm, then down the outside.
+    const std::array cross_section{V2{.19f, .522f}, V2{.27f, .636f}, V2{.323f, .689f},
+                                   V2{.379f, .683f}, V2{.409f, .604f}, V2{.428f, .348f}};
+    const std::array folds{0.f, .009f, -.003f, .012f, -.004f, .004f, 0.f};
+    const auto point = [&](std::size_t fold, std::size_t row) {
+        const V2 section = cross_section[row];
+        const float along = -.229f + .072f * static_cast<float>(fold);
+        return V3{along, section.y + folds[fold], -section.x - folds[fold] * .65f};
+    };
+    for (std::size_t row = 0; row + 1 < cross_section.size(); ++row) {
+        for (std::size_t fold = 0; fold + 1 < folds.size(); ++fold) {
+            const V3 a = point(fold, row), b = point(fold, row + 1);
+            const V3 c = point(fold + 1, row + 1), d = point(fold + 1, row);
+            chair.quad(a, d, c, b, norm(cross(d - a, b - a)), 0, 0, 1, 1, M_THROW);
+        }
+    }
+}
+
 static void window(MeshBuilder& mb, float x0, float x1, float y0, float y1, float z, float toward){
     const float mid = (x0+x1)*.5f, rail = (y0+y1)*.5f;
     auto sash = [&](float a, float b, float low, float high){
@@ -220,32 +317,42 @@ static void window(MeshBuilder& mb, float x0, float x1, float y0, float y1, floa
     mb.box({x0-.07f,y0-.046f,std::min(z-.043f,nose)}, {x1+.07f,y0+.012f,std::max(z+.043f,nose)}, M_WOOD);
 }
 
-static void nightGarden(MeshBuilder& mb){
-    // A continuous rolling ground under the trees, with separate ridges beyond it.
-    auto height = [](float x, float z){
-        const float fade = tsmooth(4.f,16.f,-z);
-        return fade*(.72f + .38f*std::sin(.18f*x+.15f*z) + .29f*std::sin(.33f*z-.1f*x));
-    };
-    auto point = [&](float x, float z){ return V3{x,height(x,z),z}; };
-    auto normal = [&](V3 p){
-        return norm(V3{height(p.x-.2f,p.z)-height(p.x+.2f,p.z), .4f,
-                       height(p.x,p.z-.2f)-height(p.x,p.z+.2f)});
-    };
-    for (float z = -59.f; z < -3.f; z += 2.f) for (float x = -40.f; x < 40.f; x += 2.f){
-        const V3 a = point(x,z), b = point(x+2.f,z), c = point(x+2.f,z+2.f), d = point(x,z+2.f);
-        mb.quadN(a,normal(a),b,normal(b),c,normal(c),d,normal(d),M_MEADOW);
+static void dress_hearth(MeshBuilder& mesh) {
+    for (float side : {-1.f, 1.f}) {
+        const float z = side * .91f;
+        mesh.box({X0 + .01f, .034f, z - .146f}, {X0 + .187f, .13f, z + .146f}, M_STONE);
+        mesh.box({X0 + .02f, .13f, z - .105f}, {X0 + .127f, 1.32f, z + .105f}, M_STONE);
+        mesh.box({X0 + .01f, 1.32f, z - .14f}, {X0 + .176f, 1.41f, z + .14f}, M_STONE);
+        for (float offset : {-.062f, 0.f, .062f}) {
+            mesh.cyl({X0 + .126f, .143f, z + offset}, .025f, 1.163f, 9, M_STONE);
+        }
+        // The pair of brass andirons sits in front of the logs.
+        const V3 andiron{X0 + .122f, .032f, side * .43f};
+        mesh.cyl(andiron, .060f, .025f, 12, M_BRASS);
+        mesh.cyl(andiron + V3{0.f, .024f, 0.f}, .025f, .228f, 12, M_BRASS);
+        mesh.sphere(andiron + V3{0.f, .252f, 0.f}, .043f, 8, 12, M_BRASS);
     }
-    mb.ellipsoid({-37.f,-4.4f,-63.f}, {36.f,9.2f,18.f}, 12,32,M_HILLS);
-    mb.ellipsoid({-.5f,-5.3f,-69.f}, {37.f,8.5f,21.f}, 12,28,M_HILLS);
-    for (int i = 0; i < 13; i++){
-        const float x = -14.f + i*1.48f + (rnd01(i*23u)-.5f)*.72f, z = -11.f - rnd01(i*13u)*5.f;
-        const float h = 1.25f + rnd01(i*11u)*2.0f, r = h*(.145f+.065f*rnd01(i*31u));
-        const V2 boughs[] = {{r,.22f*h},{.79f*r,.34f*h},{.58f*r,.47f*h},{.77f*r,.40f*h},
-                             {.45f*r,.61f*h},{.55f*r,.56f*h},{.25f*r,.78f*h},{0,h}};
-        const V3 foot = point(x,z) - V3{0,.05f,0};
-        mb.cyl(foot, .04f, .34f*h, 7, M_WOOD);
-        mb.lathe(foot, boughs, (int)std::size(boughs), 9, M_PINES);
-    }
+    mesh.box({X0 + .026f, 1.221f, -.69f}, {X0 + .064f, 1.356f, .69f}, M_STONE);
+}
+
+static void mount_pendant_switch(MeshBuilder& mesh, World& world) {
+    mesh.box(pendant_switch + V3{-.064f, -.092f, -.025f},
+             pendant_switch + V3{ .064f,  .092f,  .014f}, M_BRASS);
+    mesh.box(pendant_switch + V3{-.052f, -.080f, .012f},
+             pendant_switch + V3{ .052f,  .080f, .030f}, M_CUP);
+    world.inters.push_back({pendant_switch.x - .116f, pendant_switch.y - .13f, Z0,
+                            pendant_switch.x + .116f, pendant_switch.y + .13f, Z0 + .19f,
+                            AC_CUSTOM, pendant_action_id, pendant_on_label});
+}
+
+static void build_pendant(MeshBuilder& mesh) {
+    const auto at = [](float y) { return pendant_position + V3{0.f, y, 0.f}; };
+    mesh.cyl(at(H - .054f), .085f, .054f, 20, M_BRASS);
+    mesh.cyl(at(2.48f), .012f, H - 2.48f, 10, M_BRASS);
+    const std::array shade{V2{.30f, 0.f}, V2{.283f, .018f}, V2{.212f, .067f}, V2{.124f, .157f},
+                           V2{.064f, .259f}, V2{.044f, .273f}, V2{.037f, .264f}, V2{.062f, .248f},
+                           V2{.12f, .149f}, V2{.28f, .008f}, V2{.30f, 0.f}};
+    mesh.lathe(at(2.22f), shade.data(), shade.size(), 36, M_BRASS);
 }
 
 static void buildHouse(MeshBuilder& mb){
@@ -253,9 +360,9 @@ static void buildHouse(MeshBuilder& mb){
     // the floor and the ceiling, the ground the window looks over
     mb.box({X0 - WT, -0.3f, Z0 - WT}, {X1 + WT, 0.f, Z1 + WT}, M_FLOOR);
     mb.box({X0 - WT, H, Z0 - WT}, {X1 + WT, H + 0.2f, Z1 + WT}, M_CEILING);
-    mb.rect(2, -0.02f, -60.f, 60.f, -60.f, 60.f, 1.f, M_STONE);
-    mb.sphere({0, 0, 0}, 200.f, 24, 36, M_SKY);                                                        // the night, seen through the window
-    nightGarden(mb);
+    mb.rect(2, -.02f, -60.f, 60.f, -2.76f, 60.f, 1.f, M_STONE);
+    mb.sphere({0.f, 0.f, 0.f}, 200.f, 24, 36, M_SKY);
+    build_coast(mb, coast_materials);
     // The north wall has the entry and the picture window; the south has a smaller sash.
     wallX(mb, X0 - WT, X1 + WT, Z0 - WT, Z0, {{DOOR_X0,DOOR_X1,0.f,DOOR_H},
           {VIEW_X0,VIEW_X1,VIEW_Y0,VIEW_Y1}}, M_PLASTER);
@@ -263,7 +370,9 @@ static void buildHouse(MeshBuilder& mb){
     wallZ(mb, Z0, Z1, X1, X1 + WT, {}, M_PLASTER);
     wallZ(mb, Z0, Z1, X0 - WT, X0, {{-1.1f, 1.1f, 0.f, 1.42f}}, M_PLASTER);
     // skirting boards
-    mb.box({X0, 0.f, Z0}, {X1, 0.14f, Z0 + 0.02f}, M_WOOD); mb.box({X0, 0.f, Z1 - 0.02f}, {X1, 0.14f, Z1}, M_WOOD);
+    mb.box({X0, 0.f, Z0}, {DOOR_X0 - door_casing_width, .14f, Z0 + .02f}, M_WOOD);
+    mb.box({DOOR_X1 + door_casing_width, 0.f, Z0}, {X1, .14f, Z0 + .02f}, M_WOOD);
+    mb.box({X0, 0.f, Z1 - .02f}, {X1, .14f, Z1}, M_WOOD);
     mb.box({X0, 0.f, Z0}, {X0 + 0.02f, 0.14f, Z1}, M_WOOD); mb.box({X1 - 0.02f, 0.f, Z0}, {X1, 0.14f, Z1}, M_WOOD);
     panelling(mb, {X0+.025f,0,Z0+.003f}, DOOR_X0-X0-.073f, 3, 0.f);
     panelling(mb, {DOOR_X1+.11f,0,Z0+.003f}, X1-DOOR_X1-.136f, 1, 0.f);
@@ -272,12 +381,8 @@ static void buildHouse(MeshBuilder& mb){
     // A continuous cornice, with nonoverlapping runs at the corners.
     for (float z : {Z0, Z1-.074f}) mb.box({X0,H-.10f,z}, {X1,H,z+.074f}, M_CEILING);
     for (float x : {X0, X1-.074f}) mb.box({x,H-.10f,Z0+.074f}, {x+.074f,H,Z1-.074f}, M_CEILING);
-    // the door: its casing, and the leaf standing open into the room
-    for (float x : {DOOR_X0-.065f, DOOR_X1}) mb.box({x,0.f,Z0-WT-.01f}, {x+.065f,DOOR_H,Z0+.032f}, M_WOOD);
-    mb.box({DOOR_X0-.065f,DOOR_H,Z0-WT-.01f}, {DOOR_X1+.065f,DOOR_H+.065f,Z0+.032f}, M_WOOD);
-    mb.box({DOOR_X0, 0.f, Z0}, {DOOR_X0 + 0.05f, DOOR_H - 0.02f, Z0 + 0.95f}, M_WOOD);          // the leaf, hinged at DOOR_X0, swung into the room
-    mb.sphere(V3{DOOR_X0 + 0.06f, 1.05f, Z0 + 0.85f}, 0.03f, 8, 8, M_BRASS);
-    w.cols.push_back({DOOR_X0, Z0, DOOR_X0 + 0.08f, Z0 + 0.95f});
+    add_doorway(mb, w);
+    mount_pendant_switch(mb, w);
     // the window: glass in the wall's depth, a muntin cross, a sill
     window(mb, VIEW_X0, VIEW_X1, VIEW_Y0, VIEW_Y1, Z0-WT*.5f, 1.f);
     window(mb, WIN_X0, WIN_X1, WIN_Y0, WIN_Y1, Z1+WT*.5f, -1.f);
@@ -292,6 +397,13 @@ static void buildHouse(MeshBuilder& mb){
     mb.box({X0 - WT, 1.12f, -0.7f}, {XP, 1.15f, 0.7f}, M_SOOT);                                        // its throat
     mb.box({X0,1.41f,-1.16f}, {X0+.15f,1.475f,1.16f}, M_WOOD);
     mb.box({X0-.012f,1.475f,-1.22f}, {X0+.23f,1.535f,1.22f}, M_WOOD);
+    dress_hearth(mb);
+    w.props = {
+        {.model = std::to_underlying(ParlourModel::mantel_clock), .pos = {X0 + .137f, 1.535f, 1.00f},
+         .yaw = 90.f, .h = .224f, .collide = false},
+        {.model = std::to_underlying(ParlourModel::brass_vase), .pos = {X0 + .136f, 1.535f, -1.02f},
+         .yaw = 90.f, .h = .25f, .collide = false},
+    };
     hang_print(mb, w, WallPrint{
         .centre = {X0, 2.21f, 0.f}, .inward = {1.f, 0.f, 0.f},
         .half_width = .84f, .half_height = .525f, .material = M_ATELIER_PRINT,
@@ -303,26 +415,28 @@ static void buildHouse(MeshBuilder& mb){
         .exhibit = ExhibitId::dessendre, .prompt = "<b>E</b> &nbsp;·&nbsp; Examine the Dessendre mark",
     });
     mb.box({X0, 0.f, -1.05f}, {X0 + 0.35f, 0.03f, 1.05f}, M_STONE);                                   // the hearthstone
-    for (int k = 0; k < 3; k++){ MeshBuilder t; t.cyl({0.f, -0.3f, 0.f}, 0.05f, 0.6f, 8, M_WOOD); mb.add(t, M4::mul(M4::translate(V3{X0 - 0.12f + 0.1f*(k/2), 0.09f + 0.09f*(k%2), 0.f}), M4::rotX(-1.5707963f))); }   // logs along the wall, inside the box
-    w.cols.push_back({X0 - WT, -1.1f, X0 + 0.02f, -0.7f}); w.cols.push_back({X0 - WT, 0.7f, X0 + 0.02f, 1.1f}); w.cols.push_back({X0 - WT, -0.7f, X0 + 0.35f, 0.7f});
-    // the rug before the fire
-    mb.boxFaces({-2.43f,.006f,-1.27f}, {.82f,.013f,1.63f}, M_WOOL, 32);
+    for (int k = 0; k < 3; ++k) {
+        MeshBuilder log;
+        log.cyl({0.f, -.30f, 0.f}, .058f, .60f, 9, M_WOOD);
+        mb.add(log, M4::mul(M4::translate({X0 - .12f + .1f*(k/2), .094f + .09f*(k%2), 0.f}),
+                            M4::rotX(-PI*.5f)));
+    }
+    w.cols.push_back({X0 - WT, -1.1f, X0 + .19f, -.70f});
+    w.cols.push_back({X0 - WT, .70f, X0 + .19f, 1.1f});
+    w.cols.push_back({X0 - WT, -.70f, X0 + .35f, .70f});
+    // Gather the seat and table on one rug. Keep the door-to-shelf aisle clear.
+    mb.boxFaces({-2.48f, .006f, -1.43f}, {-.22f, .013f, 2.22f}, M_WOOL, 32);
     // Round oak table and the existing interactive candle.
     coffeeTable(mb);
     mb.cyl(CANDLE - V3{0,.02f,0}, .064f, .02f, 16, M_BRASS);
     mb.cyl(CANDLE, .029f, .05f, 16, M_BRASS);
     mb.cyl(CANDLE + V3{0,.045f,0}, .017f, .19f, 12, M_WAX);
-    // a pendant over the table: a rod, a brass shade, a bulb
-    mb.cyl({TABLE.x,H-.054f,TABLE.z}, .085f,.054f, 20,M_BRASS);
-    mb.cyl({TABLE.x,2.37f,TABLE.z}, .012f,H-2.37f, 10,M_BRASS);
-    static const V2 pendant[] = {{.30f,0},{.283f,.018f},{.212f,.067f},{.124f,.157f},{.064f,.259f},
-                              {.044f,.273f},{.037f,.264f},{.062f,.248f},{.12f,.149f},{.28f,.008f},{.30f,0}};
-    mb.lathe({TABLE.x,2.10f,TABLE.z}, pendant, (int)std::size(pendant), 36, M_BRASS);
-    mb.sphere({TABLE.x,2.13f,TABLE.z}, .052f, 10, 14, M_SHADE);
+    add_table_setting(mb);
+    build_pendant(mb);
     w.cols.push_back({TABLE.x-.50f,TABLE.z-.50f,TABLE.x+.50f,TABLE.z+.50f});
     // The upholstered chair sits to one side of the fire so the hearth stays in view.
-    const V3 CHAIR{-1.36f, 0.f, 1.28f};
-    constexpr float chairYaw = -54.f;
+    const V3 CHAIR{-1.72f, 0.f, 1.42f};
+    constexpr float chairYaw = -39.f;
     MeshBuilder chair;
     for (float x : {-.305f,.305f}) for (float z : {-.30f,.30f})
         chair.frustum({x,0,z}, .06f,.06f,.088f,.088f,.215f,M_WOOD);
@@ -337,22 +451,27 @@ static void buildHouse(MeshBuilder& mb){
         chair.frustum({-.21f,.36f,z}, .075f,.065f,.083f,.078f,.252f,M_WOOD);
         chair.ellipsoid({.01f,.625f,z}, {.369f,.055f,.058f}, 8, 16, M_UPHOLSTERY);
     }
+    drape_throw(chair);
     mb.add(chair,M4::mul(M4::translate(CHAIR),M4::rotY((-90.f-chairYaw)*PI/180.f)));
     w.cols.push_back({CHAIR.x-.56f,CHAIR.z-.56f,CHAIR.x+.56f,CHAIR.z+.56f});
     w.seats.push_back({V3{CHAIR.x, 1.15f, CHAIR.z}, chairYaw});
-    // A shallow console and brass reading lamp give the far corner its own pool of light.
-    const V3 CONSOLE{-1.64f,0.f,-2.165f};
-    for (float x : {-.59f,.59f}) for (float z : {-.165f,.165f})
-        mb.frustum(CONSOLE+V3{x,0,z}, .044f,.044f,.070f,.064f,.752f,M_WOOD);
-    mb.box(CONSOLE+V3{-.651f,.68f,-.205f}, CONSOLE+V3{.651f,.769f,.205f}, M_WOOD);
-    mb.frustum(CONSOLE+V3{0,.763f,0}, 1.36f,.448f,1.40f,.48f,.047f,M_WOOD);
+    // The low console leaves the whole picture window clear above it.
+    for (float x : {-.59f, .59f}) for (float z : {-.165f, .165f})
+        mb.frustum(window_table + V3{x, 0.f, z}, .044f, .044f, .070f, .064f, .752f, M_WOOD);
+    mb.box(window_table + V3{-.651f, .68f, -.205f}, window_table + V3{.651f, .769f, .205f}, M_WOOD);
+    mb.frustum(window_table + V3{0.f, .763f, 0.f}, 1.36f, .448f, 1.40f, .48f, .047f, M_WOOD);
     tableLamp(mb);
-    mb.box(CONSOLE+V3{.24f,.813f,-.102f}, CONSOLE+V3{.49f,.857f,.063f}, M_SPINE_1);
-    mb.box(CONSOLE+V3{.22f,.859f,-.085f}, CONSOLE+V3{.45f,.899f,.063f}, M_SPINE_3);
-    w.cols.push_back({CONSOLE.x-.70f,CONSOLE.z-.24f,CONSOLE.x+.70f,CONSOLE.z+.24f});
-    // the lectern with the Journal open on it
-    const V3 LECT{1.4f, 0.f, -1.2f};
-    mb.box({LECT.x - 0.25f, 0.f, LECT.z - 0.2f}, {LECT.x + 0.25f, 0.06f, LECT.z + 0.2f}, M_WOOD); mb.box({LECT.x - 0.04f, 0.06f, LECT.z - 0.04f}, {LECT.x + 0.04f, 1.0f, LECT.z + 0.04f}, M_WOOD);
+    build_telephone(mb, telephone_position, M_BAKELITE, M_BRASS, M_CUP);
+    w.cols.push_back({window_table.x - .70f, window_table.z - .24f,
+                      window_table.x + .70f, window_table.z + .24f});
+    w.inters.push_back({telephone_position.x - .21f, telephone_position.y - .025f,
+                        telephone_position.z - .15f, telephone_position.x + .21f,
+                        telephone_position.y + .30f, telephone_position.z + .19f,
+                        AC_CURATOR, 0, "<b>E</b> &nbsp;·&nbsp; Call the Host"});
+    // The first book lives next to the shelves instead of in the doorway.
+    const V3 LECT{2.24f, 0.f, 1.95f};
+    mb.box({LECT.x - .25f, 0.f, LECT.z - .20f}, {LECT.x + .25f, .06f, LECT.z + .20f}, M_WOOD);
+    mb.box({LECT.x - .04f, .06f, LECT.z - .04f}, {LECT.x + .04f, 1.f, LECT.z + .04f}, M_WOOD);
     { MeshBuilder t; t.box({-0.28f, -0.02f, -0.2f}, {0.28f, 0.f, 0.2f}, M_WOOD); t.box({-0.25f, 0.f, -0.17f}, {0.f, 0.035f, 0.17f}, M_WAX); t.box({0.f, 0.f, -0.17f}, {0.25f, 0.035f, 0.17f}, M_WAX);
       mb.add(t, M4::mul(M4::translate(V3{LECT.x, 1.02f, LECT.z}), M4::rotZ(0.3f))); }                  // the desk slanted toward the room
     w.cols.push_back({LECT.x - 0.25f, LECT.z - 0.2f, LECT.x + 0.25f, LECT.z + 0.2f});
@@ -391,7 +510,7 @@ static void buildHouse(MeshBuilder& mb){
 
 // ---------------------------------------------------------------- the light
 static const Zone ZONES[2] = {
-    {V3{-20, -0.5f, -20}, V3{20, 6, 20}, "THE NIGHT", "night", 1.5f},
+    {V3{-20, -6.f, -25}, V3{20, 7, 20}, "THE COAST", "night", 1.5f},
     {V3{X0, 0, Z0}, V3{X1, H, Z1}, "THE PARLOUR", "parlour", 0.3f},
 };
 static bool build_lights(World& world) {
@@ -399,9 +518,14 @@ static bool build_lights(World& world) {
         .pos = FIRE, .col = V3{1.f, .62f, .30f}, .radius = 4.f, .intensity = 2.4f,
         .flicker = true, .dynamic = true, .shadow = 0, .sideways = true, .name = "fire",
     };
+    // The low hearth spill warms the chair without lifting the indoor ambient light.
+    const Light hearth_spill{
+        .pos = V3{X0 + .46f, .49f, .02f}, .col = V3{1.f, .51f, .26f}, .radius = 2.45f,
+        .intensity = .55f, .flicker = true, .dynamic = true, .name = "hearth spill",
+    };
     const Light pendant{
-        .pos = V3{TABLE.x, 2.054f, TABLE.z}, .col = V3{1.f, .87f, .70f}, .radius = 4.6f,
-        .intensity = 1.05f, .dynamic = true, .shadow = 1, .name = "pendant",
+        .pos = pendant_bulb - V3{0.f, .088f, 0.f}, .col = V3{1.f, .80f, .60f}, .radius = 4.6f,
+        .intensity = 0.f, .dynamic = true, .shadow = 1, .name = "pendant",
     };
     const Light candle{
         .pos = CANDLE + V3{0, .27f, 0}, .col = V3{1.f, .78f, .45f}, .radius = 1.6f,
@@ -413,18 +537,24 @@ static bool build_lights(World& world) {
     };
     const Light reading_lamp{
         .pos = LAMP + V3{0, .37f, .04f}, .col = V3{1.f, .83f, .64f}, .radius = 2.75f,
-        .intensity = 1.30f, .dynamic = true, .shadow = 3, .name = "reading lamp",
+        .intensity = 1.43f, .dynamic = true, .shadow = 3, .name = "reading lamp",
     };
 
-    if (!dessendre::add_light(world, fireplace) || !dessendre::add_light(world, pendant)) {
+    if (!dessendre::add_light(world, fireplace)) {
         return false;
     }
+    const std::optional<int> pendant_slot = dessendre::add_light(world, pendant);
+    if (!pendant_slot) {
+        return false;
+    }
+    pendant_light_index = *pendant_slot;
     const std::optional<int> candle_slot = dessendre::add_light(world, candle);
     if (!candle_slot) {
         return false;
     }
     candle_light_index = *candle_slot;
-    return dessendre::add_light(world, moonlight) && dessendre::add_light(world, reading_lamp);
+    return dessendre::add_light(world, moonlight) && dessendre::add_light(world, reading_lamp) &&
+           dessendre::add_light(world, hearth_spill);
 }
 
 // ---------------------------------------------------------------- what moves: two fires
@@ -434,14 +564,36 @@ static void flame(MeshBuilder& dst, V3 p, float s, float ph, float t, float yaw)
     dst.sprite(p + V3{0, 0.03f, 0}, 0.045f*s, 0.16f*s*fl, yaw, M_FLAME);
 }
 static bool candle_is_lit = false;
+
+static MeshBuilder pendant_state_mesh(bool on) {
+    MeshBuilder mesh;
+    mesh.sphere(pendant_bulb, .052f, 8, 12, on ? M_BULB_LIT : M_BAKELITE);
+    const float lever_height = on ? .026f : -.026f;
+    mesh.box(pendant_switch + V3{-.015f, lever_height - .022f, .026f},
+             pendant_switch + V3{ .015f, lever_height + .022f, .069f}, M_BAKELITE);
+    return mesh;
+}
+
 static void buildDynamic(MeshBuilder& dst, float t, float camYaw, const DynState& st, DynRanges& ranges){
     dst.clear(); const float yaw = camYaw;
-    ranges.cast = ranges.cards = 0;                                        // nothing here casts: flames and glows are blended
-    for (int k = 0; k < 9; k++){ float a = k*0.897f + 0.3f, rr = 0.08f + 0.2f*rnd01((uint32_t)k*9u + 1u); flame(dst, FIRE + V3{-0.05f + std::cos(a)*rr*0.4f, 0.0, std::sin(a)*rr}, 2.6f + 1.2f*rnd01((uint32_t)k*5u + 2u), 1.1f*(float)k, t, yaw); }
+    // Reuse the two opaque fixture poses; the ceiling light and bulb change together.
+    static const MeshBuilder fixture_on = pendant_state_mesh(true);
+    static const MeshBuilder fixture_off = pendant_state_mesh(false);
+    const MeshBuilder& fixture = pendant_is_on ? fixture_on : fixture_off;
+    dst.v.insert(dst.v.end(), fixture.v.begin(), fixture.v.end());
+    ranges.cast = ranges.cards = static_cast<int>(dst.v.size());
+    for (int k = 0; k < 9; ++k) {
+        const auto seed = static_cast<uint32_t>(k);
+        const float angle = k * .897f + .3f;
+        const float radius = .08f + .20f * rnd01(seed * 9u + 1u);
+        const float scale = 1.75f + .78f * rnd01(seed * 5u + 2u);
+        flame(dst, FIRE + V3{-.05f + std::cos(angle) * radius * .4f, 0.f,
+                              std::sin(angle) * radius}, scale, 1.1f * k, t, yaw);
+    }
     if (candle_is_lit) flame(dst, CANDLE + V3{0,.27f,0}, .45f, 2.f, t, yaw);
     // a glow centred on its light: the engine's sprite() centres a quad on the point it is given
     auto halo = [&](V3 p, float s){ dst.sprite(p, s, s, yaw, M_GLOW); };
-    halo(FIRE + V3{0.f, 0.35f, 0.f}, 1.4f);                       // at the fire's depth: seen obliquely, the quad stays within the breast
+    halo(FIRE + V3{0.f, .30f, 0.f}, 1.08f);
     if (candle_is_lit) halo(CANDLE + V3{0,.27f,0}, .30f);
     ranges.blend = (int)dst.v.size();
 }
@@ -502,6 +654,14 @@ static void set_candle_lit(bool lit, Host& host) {
 }
 
 static void on_action(int action_id, Host& host) {
+    if (action_id == pendant_action_id) {
+        pendant_is_on = !pendant_is_on;
+        host.setLightBase(pendant_light_index, pendant_is_on ? pendant_intensity : 0.f);
+        dessendre::set_action_label(dessendreWorld(), host, pendant_action_id,
+                                   pendant_is_on ? pendant_on_label : pendant_off_label);
+        host.toast(pendant_is_on ? "The ceiling light is on." : "The ceiling light is off.");
+        return;
+    }
     if (action_id != candle_action_id) {
         return;
     }
@@ -516,10 +676,12 @@ static void on_action(int action_id, Host& host) {
 }
 
 static void tick(float, Host& host) {
-    static bool needs_initial_candle_state = true;
-    if (!std::exchange(needs_initial_candle_state, false)) {
+    static bool needs_initial_light_state = true;
+    if (!std::exchange(needs_initial_light_state, false)) {
         return;
     }
+    // Begin with the pendant on in the browser, not in the baked light.
+    host.setLightBase(pendant_light_index, pendant_intensity);
     const auto saved = dessendre::browser::storage_get(dessendreWorld().id, candle_storage_key);
     set_candle_lit(saved && *saved == "on", host);
 }
@@ -529,9 +691,10 @@ World& dessendreWorld(){
     static World w = []{
         World w;
         w.id = "parlour"; w.title = "The Parlour";
-        w.spawn = {2.18f, 0.f, 1.72f}; w.spawnYaw = -66.f*PI/180.f;
+        w.spawn = {1.58f, 0.f, 1.43f}; w.spawnYaw = -66.f*PI/180.f;
         w.grade.exposure = 1.75f; w.grade.probeGain = 1.2f; w.grade.skyGain = 0.14f; w.grade.moonDir = MOON;
         w.zones = ZONES; w.nZones = 2;
+        w.models = {{"mantel_clock_01"}, {"brass_vase_01"}};
         w.shelves = {{"journal", "Dessendre readings"}};
         w.init = init;
         w.buildStatic = buildHouse;

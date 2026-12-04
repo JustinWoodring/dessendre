@@ -2,7 +2,13 @@
 
 ## The house
 
-A single room makes up the Parlour, a starter world for Dessendre. Read the lectern or the Dessendre reading shelf, light the candle, or sit by the hearth.
+A single room makes up the Parlour, Dessendre's starter world. The lectern and reading shelf sit together on the right; the chair, candle, and little table gather around the hearth on the left.
+
+The brass switch beside the door turns the ceiling light on and off. It leaves the hearth and reading lamp lit.
+
+The rotary telephone on the window table calls the Host. Look at it and press E, or press C from anywhere.
+
+The north window looks over a moonlit beach and a lighthouse. The coast is part of the scene, but the visit stays indoors.
 
 Dessendre is a C++26 engine for walkable 3D worlds on the web. It handles WebGL2 rendering, lighting, movement and collision; the world supplies the scene, content and interactions.
 
@@ -16,7 +22,7 @@ Publish the entire .build/web/ directory together on a static HTTPS host. Keep o
 
 The candle remembers its state in browser storage when available. It works without storage, too, and this room does not need a backend.
 
-The Clerk answers from the room's written material without a model. Voice and generated answers are optional and off by default.
+Voice and lo-fi are on when you first arrive. You can turn either off; with voice off or unavailable, the Clerk still answers from the room's written material without a model.
 
 ## Rules of speech
 
@@ -25,7 +31,7 @@ The Clerk answers from the room's written material without a model. Voice and ge
 
 ## Spoken lines
 
-greeting = "Come in. The fire is lit; the chair is yours."
+greeting = "Come in, out of the cold. I left the first page open on the lectern, if you’d like to know how this room was made."
 sleep = "The fire will keep until you come back."
 read = "From the Journal:"
 read_all = "You've read every page on the shelf."
@@ -40,7 +46,7 @@ thesis = "A room to walk through, and a world to build from."
 
 ## Enter lines
 
-parlour = "The reading shelf is open."
+parlour = "There’s a chair by the fire whenever you’re ready."
 
 ## Suggestions
 
@@ -49,6 +55,9 @@ parlour = "What is Dessendre?", "What is the Atelier?", "How do I build a world?
 
 ## From the brief
 
+- any of: telephone, phone, rotary → "The rotary telephone" — the telephone
+- any of: switch, ceiling light, pendant → "The brass switch beside the door" — the light switch
+- any of: coast, beach, ocean, sea, lighthouse, window → "The north window" — the coast
 - any of: logo, emblem, mark → "The framed Dessendre logo" — the frames
 - any of: picture, portrait, photo, above the hearth, atelier → "The framed photo above the hearth" — the Atelier
 - any of: publish, deploy, hosting → "Publish the entire" — publishing

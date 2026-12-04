@@ -1,6 +1,6 @@
 # Dessendre
 
-<img src="docs/dessendre-logo.svg" width="112" alt="Dessendre: a lit arched doorway above descending steps">
+<img src="template/assets/art/dessendre-logo.svg" width="112" alt="Dessendre: a lit arched doorway above descending steps">
 
 [![Dessendre CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) · [MIT License](LICENSE)
 
@@ -12,7 +12,7 @@ Dessendre is pronounced *dess on druh*.
 
 [**Visit the Parlour**](https://justinwoodring.github.io/dessendre/) · Dessendre’s starter world and a small exhibition about the engine.
 
-![The Parlour’s hearth with a framed view of the Atelier, oak furniture, and a window looking out to moonlit pines](docs/screenshots/parlour.webp)
+![The Parlour’s carved hearth, a framed view of the Atelier, and a window looking out on a moonlit coast](docs/screenshots/parlour.webp)
 
 ## Build your first room
 
@@ -25,7 +25,7 @@ cd ../my-world
 python3 -m http.server 8099 --directory .build/web
 ```
 
-Open [localhost:8099](http://localhost:8099) in a browser with WebGL2. The scaffold copies **The Parlour**: one room with a reading shelf drawn from the docs, a picture of the Atelier, and a window onto a 3D night landscape. Edit `src/world.cpp` to make the room your own, then run `./build.sh --bake` after changing the geometry or lights. The target directory for `new_world.sh` must not already exist.
+Open [localhost:8099](http://localhost:8099) in a browser with WebGL2. The scaffold copies **The Parlour**: a room with a reading shelf, a rotary telephone that calls the Host, a working light switch, and a window onto a moonlit coast. Edit `src/world.cpp` to make the room your own, then run `./build.sh --bake` after changing geometry or lights. The target directory for `new_world.sh` must not already exist.
 
 To serve the published build offline, download `parlour-site` from a successful [CI run](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml), unpack it, and serve it with the same HTTP server.
 

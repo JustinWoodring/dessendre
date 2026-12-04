@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Parlour — a Dessendre world</title>
+<link rel="icon" href="./world-assets/assets/art/dessendre-logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
@@ -28,37 +29,54 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:v
 #toast.show{opacity:1;}
 
 /* ---------- the entrance ---------- */
-#menu{position:fixed;inset:0;z-index:30;display:flex;align-items:safe center;overflow:auto;padding:24px clamp(18px,7vw,100px);background:linear-gradient(90deg, rgba(13,10,20,.86) 0%, rgba(13,10,20,.6) 38%, rgba(13,10,20,0) 70%);}
-#menuCard{width:100%;max-width:500px;padding:clamp(20px,4vw,38px);border:1px solid rgba(201,168,106,.5);outline:1px solid rgba(201,168,106,.16);outline-offset:6px;background:linear-gradient(160deg, rgba(23,18,37,.92), rgba(13,10,20,.94));box-shadow:0 24px 70px rgba(0,0,0,.65);}
-#mKicker{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.5em;color:rgba(201,168,106,.6);}
-#mTitle{font-family:"Cinzel",serif;font-weight:700;font-size:clamp(24px,6vw,34px);letter-spacing:.2em;margin:14px 0 6px;color:#e9dfc8;}
-#mSub{font-family:"IM Fell English",serif;font-style:italic;font-size:19px;color:#c9a86a;}
-#mWho{font-family:"Cormorant Garamond",serif;font-size:17px;line-height:1.5;margin:22px 0 26px;color:rgba(233,223,200,.8);}
-#enterBtn{font-family:"Cinzel",serif;font-size:13px;letter-spacing:.3em;padding:14px 30px;color:var(--plum);background:linear-gradient(180deg,#d7bb85,#b8974e);border:0;cursor:pointer;box-shadow:0 6px 24px rgba(201,168,106,.25);transition:transform .15s, box-shadow .15s;}
-#enterBtn:hover{transform:translateY(-1px);box-shadow:0 10px 30px rgba(201,168,106,.4);}
-#mLegend{font-family:"Cormorant Garamond",serif;font-size:15px;line-height:1.75;margin:24px 0 18px;color:rgba(233,223,200,.65);}
-#mLegend b{color:rgba(201,168,106,.9);font-weight:600;letter-spacing:.06em;}
-#mToggles{display:flex;gap:10px;flex-wrap:wrap;}
-.tgl{font-family:"Cinzel",serif;font-size:10px;letter-spacing:.24em;padding:9px 14px;color:rgba(233,223,200,.6);background:transparent;border:1px solid rgba(201,168,106,.25);cursor:pointer;transition:all .2s;}
-.tgl.on{color:#e9dfc8;border-color:rgba(201,168,106,.6);}
-#mLLM{font-family:"IM Fell English",serif;font-size:13px;font-style:italic;margin-top:16px;color:rgba(201,168,106,.55);}
-#bootError,#mNoScript,#mLinks{font-family:"Cormorant Garamond",serif;font-size:17px;line-height:1.5;margin-top:16px;}
-#mLinks a{color:var(--gold);}
+#menu{position:fixed;inset:0;z-index:30;display:flex;align-items:safe center;overflow:auto;padding:24px clamp(18px,6vw,88px);background:linear-gradient(90deg,#121211e8, #12121192 37%, transparent 72%);}
+#menuCard{width:100%;max-width:445px;padding:clamp(22px,4vw,36px);border:1px solid #988063;outline:1px solid #98806342;outline-offset:5px;background:linear-gradient(155deg,#232b25f8,#151916fa 68%);box-shadow:0 24px 70px #0009;}
+#mHeader{display:flex;align-items:center;gap:14px;margin-bottom:16px;}
+#mMark,#bootMark{display:block;flex:none;}
+#mKicker{font:600 15px/1.2 "Cinzel",serif;letter-spacing:.24em;color:var(--paper);}
+#mEdition{display:block;margin-top:4px;font:600 10px/1.3 "Cinzel",serif;letter-spacing:.17em;color:var(--gold);}
+#mTitle{font:700 clamp(26px,6vw,37px)/1.13 "Cinzel",serif;letter-spacing:.085em;margin-bottom:7px;color:var(--paper);}
+#mSub{font:italic 22px/1.3 "IM Fell English",serif;color:#e3c18b;}
+#mWho,#mNote{font:500 18px/1.4 "Cormorant Garamond",serif;color:var(--paper);}
+#mWho{margin-top:13px;}
+#mNote{margin:9px 0 16px;color:#d2c7ab;}
+#enterBtn{font:700 13px "Cinzel",serif;letter-spacing:.16em;padding:13px 23px;color:#221910;background:linear-gradient(180deg,#e1c49a,#c3995b);border:0;cursor:pointer;box-shadow:0 4px 18px #0006;transition:transform .15s;}
+#enterBtn:not(:disabled):hover{transform:translateY(-1px);}
+#enterBtn:disabled{opacity:.65;cursor:default;}
+#mSettings{margin-top:12px;}
+#mSettings summary{width:fit-content;cursor:pointer;color:var(--gold);font:600 16px/1.6 "Cormorant Garamond",serif;}
+#mLegend{font:16px/1.4 "Cormorant Garamond",serif;margin:9px 0;color:var(--paper);}
+#mLegend b{color:var(--gold);font-weight:600;}
+#mToggles{display:flex;gap:7px;flex-wrap:wrap;}
+.tgl{font:600 10px "Cinzel",serif;letter-spacing:.12em;padding:8px 9px;color:var(--paper);background:transparent;border:1px solid #988063;cursor:pointer;}
+.tgl.on{background:#c9a86a27;}
+#mLLM{font:15px/1.35 "Cormorant Garamond",serif;margin-top:8px;color:#e3d3b0;}
+#bootError,#mNoScript,#mLinks{font:600 17px/1.4 "Cormorant Garamond",serif;margin-top:13px;}
+#bootError,#mNoScript{color:var(--paper);}
+#mLinks{display:flex;flex-wrap:wrap;gap:4px 14px;}
+#mLinks a{color:var(--gold);text-underline-offset:3px;}
+#menuCard :focus-visible{outline:2px solid #f4e6ca;outline-offset:3px;}
+@media(max-width:600px){#menuCard{margin:auto;}}
+@media(pointer:coarse){#mDesktopHelp{display:none;}}
+@media(pointer:fine){#mTouchHelp{display:none;}}
 
 /* ---------- the boot veil ---------- */
-#boot{position:fixed;inset:0;z-index:50;background:#0d0a14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;}
+#boot{position:fixed;inset:0;z-index:50;background:#141a17;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;}
 #boot[hidden]{display:none;}
-#boot .cinzel{font-size:16px;letter-spacing:.5em;color:rgba(201,168,106,.85);}
-#bootBar{width:220px;height:2px;background:rgba(201,168,106,.15);}
-#bootFill{width:0%;height:100%;background:#c9a86a;transition:width .3s;}
-#bootSub{font-family:"IM Fell English",serif;font-style:italic;font-size:14px;color:rgba(233,223,200,.5);}
+#boot .cinzel{font-size:16px;letter-spacing:.36em;color:var(--paper);}
+#bootBar{position:relative;overflow:hidden;width:220px;height:2px;background:#c9a86a2c;}
+#bootFill{width:0%;height:100%;background:var(--gold);transition:width .3s;}
+#bootBar::after{content:"";position:absolute;inset:0 auto 0 0;width:38%;background:linear-gradient(90deg,transparent,#f4e6ca,transparent);animation:lamp-sweep 1.5s linear infinite;}
+@keyframes lamp-sweep{from{transform:translateX(-100%);}to{transform:translateX(270%);}}
+#bootSub{font:italic 16px "IM Fell English",serif;color:#d6c49e;}
+@media(prefers-reduced-motion:reduce){#bootBar::after{animation:none;display:none;}#bootFill,#enterBtn{transition:none;}}
 {{{ CSS }}}
 </style>
 <noscript><style>#gameControls,#hud{display:none;}</style></noscript>
 </head>
 <body>
 <canvas id="canvas" oncontextmenu="return false"></canvas>
-<div id="hud">
+<div id="hud" hidden>
   <div id="brand">THE PARLOUR<small>A DESSENDRE WORLD</small></div>
   <div id="zone"></div>
   <div id="crosshair"></div>
@@ -66,38 +84,45 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:v
   <div id="toast"></div>
 </div>
 
-<main id="menu">
+<main id="menu" aria-labelledby="mTitle">
   <div id="menuCard">
-    <div id="mKicker">BUILT WITH DESSENDRE</div>
-    <h1 id="mTitle">THE PARLOUR</h1>
-    <div id="mSub">A starter world for the web</div>
-    <p id="mWho">Dessendre is a C++ engine for walkable 3D worlds on the web. Try the candle and the chair, browse the reading shelf, or examine the Dessendre logo and the photo of the Atelier foyer above the hearth.</p>
+    <div id="mHeader">
+      <img id="mMark" src="./world-assets/assets/art/dessendre-logo.svg" width="54" height="54" alt="">
+      <div id="mKicker">Dessendre<span id="mEdition">A starter world</span></div>
+    </div>
+    <h1 id="mTitle">The Parlour</h1>
+    <p id="mSub">Come in. I’ve left a light on for you.</p>
+    <p id="mWho">Dessendre is a C++26 engine for making 3D worlds you can walk through in a browser. I built this little room so you could try it before opening the manual.</p>
+    <p id="mNote">The first page is open by the shelves. If you’d rather talk, pick up the telephone by the sea window.</p>
     <div id="gameControls">
-      <button id="enterBtn">ENTER THE PARLOUR</button>
-      <div id="mLegend"><b>Click</b> take the view &nbsp;·&nbsp; <b>W A S D</b> walk, <b>Shift</b> run &nbsp;·&nbsp; <b>E</b> use what you face<br>
-        <b>C</b> the Host &nbsp;·&nbsp; <b>T</b> voice &nbsp;·&nbsp; <b>M</b> lo-fi music &nbsp;·&nbsp; <b>L</b> lite mode &nbsp;·&nbsp; <b>Esc</b> close, or let go of the view</div>
-      <div id="mToggles">
-        <button class="tgl" id="tglVoice">VOICE: OFF</button>
-        <button class="tgl on" id="tglMusic">LO-FI MUSIC: ON</button>
-        <button class="tgl" id="tglLite">LITE MODE: OFF</button>
-      </div>
-      <div id="mLLM">The local Clerk works without a model. Optional voice and generated answers require WebGPU and download about 1.6 GB on first use.</div>
+      <button id="enterBtn" type="button" disabled>Step inside</button>
+      <details id="mSettings">
+        <summary>Controls &amp; settings</summary>
+        <p id="mLegend"><span id="mDesktopHelp"><b>WASD</b> walk · <b>Click</b> look · <b>E</b> interact · <b>C</b> talk to the Host · <b>Esc</b> back</span><span id="mTouchHelp">Drag the movement pad to walk or the view to look. Tap the action button to interact.</span></p>
+        <div id="mToggles">
+          <button class="tgl on" id="tglVoice" type="button" aria-describedby="mLLM">VOICE: ON</button>
+          <button class="tgl on" id="tglMusic" type="button">LO-FI MUSIC: ON</button>
+          <button class="tgl" id="tglLite" type="button">LITE MODE: OFF</button>
+        </div>
+      </details>
+      <p id="mLLM">Voice and lo-fi start on. On WebGPU devices, voice may download about 1.6 GB on first use. Turn it off in settings to skip the download.</p>
     </div>
     <p id="bootError" role="status" hidden></p>
     <noscript>
       <p id="mNoScript">The 3D room needs JavaScript and WebGL2. You can still explore Dessendre through these links.</p>
     </noscript>
     <nav id="mLinks" aria-label="About Dessendre">
-      <a href="https://github.com/JustinWoodring/dessendre#readme">Engine README</a> ·
-      <a href="https://github.com/JustinWoodring/dessendre/blob/main/docs/BUILDING_A_WORLD.md">Build a world</a> ·
-      <a href="https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md">Atelier engineering guide</a>
+      <a href="https://github.com/JustinWoodring/dessendre#readme">About the engine</a>
+      <a href="https://github.com/JustinWoodring/dessendre/blob/main/docs/BUILDING_A_WORLD.md">Build a world</a>
+      <a href="https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md">The Atelier</a>
     </nav>
   </div>
 </main>
 
-<div id="boot" hidden>
-  <div class="cinzel">THE PARLOUR</div>
-  <div id="bootBar"><div id="bootFill"></div></div>
+<div id="boot" role="status" hidden>
+  <img id="bootMark" src="./world-assets/assets/art/dessendre-logo.svg" width="66" height="66" alt="">
+  <div class="cinzel">The Parlour</div>
+  <div id="bootBar" aria-hidden="true"><div id="bootFill"></div></div>
   <div id="bootSub">lighting the lamps…</div>
 </div>
 

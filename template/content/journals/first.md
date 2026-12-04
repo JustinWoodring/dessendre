@@ -12,7 +12,9 @@ Your world supplies the room's geometry, lights, content, and custom interaction
 
 - **E** on the lectern opens this page. The Dessendre reading shelf opens the journal index.
 - **E** on the candle toggles its light; **E** on the chair sits or rises.
+- **E** on the switch beside the door toggles the ceiling light. The fire and reading lamp stay lit.
+- **E** on the rotary telephone by the window calls the Host. Look past it for the moonlit coast.
 - **E** on a frame examines it. The photo above the hearth shows the foyer of the Atelier, a larger world built with Dessendre.
-- **C** opens the Host. The local Clerk needs no model to answer questions about the room.
+- **C** also opens the Host. The local Clerk needs no model to answer questions about the room.
 
 [Dessendre README](https://github.com/JustinWoodring/dessendre#readme) · [Atelier engineering guide](https://github.com/JustinWoodring/atelier/blob/main/docs/ENGINEERING.md)
