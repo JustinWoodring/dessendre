@@ -190,7 +190,9 @@ function entryIdFromHref(href){
 }
 function linkPolicy(href, entry){
   const id = entryIdFromHref(href);
-  if (id) return { href: '#', attrs: 'data-j="' + attr(id) + '"' };
+  if (id && (!/^https?:/i.test(href) || slug(id) !== slug(entry.file))) {
+    return { href: '#', attrs: 'data-j="' + attr(id) + '"' };
+  }
   if (/^(?:mailto|https?):/i.test(href)) return { href, attrs: EXT };
   if (/:/.test(href) || href.startsWith('//')) return null;      // anything else with a scheme stays plain text
   const local = entry.dir ? U.memfsUrl(joinPath(entry.dir, href)) : null;     // a file beside the entry (a poster, a pdf)

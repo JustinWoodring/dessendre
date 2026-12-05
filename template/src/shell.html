@@ -98,14 +98,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--deep); color:v
       <button id="enterBtn" type="button" disabled>Step inside</button>
       <details id="mSettings">
         <summary>Controls &amp; settings</summary>
-        <p id="mLegend"><span id="mDesktopHelp"><b>WASD</b> walk · <b>Click</b> look · <b>E</b> interact · <b>C</b> talk to the Host · <b>Esc</b> back</span><span id="mTouchHelp">Drag the movement pad to walk or the view to look. Tap the action button to interact.</span></p>
+        <p id="mLegend"><span id="mDesktopHelp"><b>WASD / arrows</b> walk · <b>Click</b> look · <b>E</b> interact · <b>C</b> talk to the Host · <b>Esc</b> back</span><span id="mTouchHelp">Drag the movement pad to walk or the view to look. Tap the action button to interact.</span></p>
         <div id="mToggles">
-          <button class="tgl on" id="tglVoice" type="button" aria-describedby="mLLM">VOICE: ON</button>
+          <button class="tgl" id="tglVoice" type="button" aria-describedby="mLLM">VOICE</button>
           <button class="tgl on" id="tglMusic" type="button">LO-FI MUSIC: ON</button>
           <button class="tgl" id="tglLite" type="button">LITE MODE: OFF</button>
         </div>
       </details>
-      <p id="mLLM">Voice and lo-fi start on. On WebGPU devices, voice may download about 1.6 GB on first use. Turn it off in settings to skip the download.</p>
+      <p id="mLLM">Voice is off by default on iOS and Android. With Voice on, the first visit may download about 1.6 GB on devices with WebGPU.</p>
     </div>
     <p id="bootError" role="status" hidden></p>
     <noscript>

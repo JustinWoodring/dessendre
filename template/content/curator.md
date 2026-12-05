@@ -22,7 +22,7 @@ Publish the entire .build/web/ directory together on a static HTTPS host. Keep o
 
 The candle remembers its state in browser storage when available. It works without storage, too, and this room does not need a backend.
 
-Voice and lo-fi are on when you first arrive. You can turn either off; with voice off or unavailable, the Clerk still answers from the room's written material without a model.
+Lo-fi is on by default. Voice starts off on iOS and Android and on elsewhere. You can change either setting; with voice off or unavailable, the Clerk still answers from the room's written material without a model.
 
 ## Rules of speech
 

@@ -46,6 +46,7 @@ enum Overlay { OV_NONE = 0, OV_JOURNAL, OV_INDEX, OV_EXAMINE, OV_CURATOR, OV_END
 static int g_overlay = OV_NONE;
 static bool g_started = false, g_lite = false, g_reducedMotion = false, g_readAllSaid = false;
 static double g_last = 0, g_now = 0, g_greetAt = -1, g_fpsT = 0, g_audioListenerAt = 0;
+static const char* g_arrival_line = nullptr; // points into the world's loaded persona
 static float g_visualTime = 0.f;
 enum Quality { QUALITY_AUTO, QUALITY_HIGH, QUALITY_LOW };
 static Quality g_quality = QUALITY_AUTO;
@@ -628,7 +629,13 @@ static void setLiteOn(bool on){
 }
 
 // ------------------------------------------------------------------ input
-static int walkKey(const char* code){
+static int walkKey(const EmscriptenKeyboardEvent& event){
+    const char* code = event.code;
+    if (!*code || !std::strcmp(code, "Unidentified")){
+        // Some keyboards report a navigation key value without a physical code.
+        if (std::strncmp(event.key, "Arrow", 5)) return -1;
+        code = event.key;
+    }
     static constexpr const char* codes[] = {"KeyW", "ArrowUp", "KeyS", "ArrowDown", "KeyA", "ArrowLeft",
         "KeyD", "ArrowRight", "ShiftLeft", "ShiftRight", "KeyQ", "KeyF", "PageUp", "PageDown"};
     for (unsigned i = 0; i < std::size(codes); i++) if (!std::strcmp(code, codes[i])) return (int)i;
@@ -646,7 +653,7 @@ static void activateDigit(int digit){
 static EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void*){
     if (!g_started || g_overlay != OV_NONE || e->ctrlKey || e->altKey || e->metaKey || jb_control_has_focus()) return EM_FALSE;
     const char* c = e->code;
-    if (const int key = walkKey(c); key >= 0){
+    if (const int key = walkKey(*e); key >= 0){
         g_walkKeys |= 1u << key;
         return EM_TRUE;
     }
@@ -661,7 +668,7 @@ static EM_BOOL onKeyDown(int, const EmscriptenKeyboardEvent* e, void*){
     return EM_TRUE;
 }
 static EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* e, void*){
-    if (const int key = walkKey(e->code); key >= 0) g_walkKeys &= ~(1u << key);
+    if (const int key = walkKey(*e); key >= 0) g_walkKeys &= ~(1u << key);
     return EM_FALSE;
 }
 static EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void*){
@@ -766,8 +773,10 @@ static void frame(){
     Camera cam{P.eye, P.eye+aim, 1.05f};
     R.draw(cam, g_dyn, r, t, g_grade);
     if (!g_cpuReleased && g_started){ matReleaseCpu(); g_cpuReleased = true; }
-    // the greeting
-    if (g_greetAt > 0 && now >= g_greetAt){ g_greetAt = -1; const char* g = line("greeting", ""); if (*g) say(g, true); }
+    if (g_arrival_line && now >= g_greetAt && g_overlay == OV_NONE){
+        say(g_arrival_line, true);
+        g_arrival_line = nullptr;
+    }
 }
 
 static void placeFurniture(){
@@ -812,7 +821,18 @@ EMSCRIPTEN_KEEPALIVE int load_deferred_models(){
 EMSCRIPTEN_KEEPALIVE void start_game(){
     if (g_started) return;
     g_started = true; jb_audio_init(); syncAccess();
-    if (char* v = jb_pref_get("visited")){ free(v); } else { jb_pref_set("visited", "1"); const char* g = line("greeting", ""); if (*g) g_greetAt = emscripten_get_now()*0.001 + 2.6; }
+    const char* arrival = line("welcome", "");
+    if (!*arrival){
+        if (char* visited = jb_pref_get("visited")) free(visited);
+        else {
+            jb_pref_set("visited", "1");
+            arrival = line("greeting", "");
+        }
+    }
+    if (*arrival){
+        g_arrival_line = arrival;
+        g_greetAt = emscripten_get_now()*0.001 + 2.6;
+    }
 }
 EMSCRIPTEN_KEEPALIVE void close_overlay(){
     if (g_overlay == OV_NONE) return;

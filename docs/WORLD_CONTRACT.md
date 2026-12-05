@@ -110,8 +110,9 @@ are the engine's; every other line is the brief the local model answers from.
 ## The house
 Four rooms and a camp. …                           ← the brief: prose, any headings not listed below
 ## Spoken lines
-greeting = "You found the door. …"                 ← said by key: greeting, sleep, read, read_all, ask, unknown,
-sleep = "Sleep now. …"                                opened, end_card, thesis, and whatever the world's lines are
+welcome = "Welcome to the Atelier. …"              ← said each time a visit starts; takes precedence over greeting
+greeting = "You found the door. …"                 ← optional first-visit-only alternative
+sleep = "Sleep now. …"                             ← other lines are used by key, e.g. read, ask, and end_card
 ## Enter lines
 salon = "Three frames. …"                          ← by zone key: said once, on first entry
 ## Suggestions

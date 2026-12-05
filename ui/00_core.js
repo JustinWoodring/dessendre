@@ -92,7 +92,11 @@ A.util.storage = {
   get(k, d){ try { const v = localStorage.getItem(WORLD.id + '.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v){ try { localStorage.setItem(WORLD.id + '.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-A.state.voice = A.util.storage.get('voice', WORLD.voice.enabledByDefault === true);
+// iPadOS can send a Mac desktop user agent; Macs do not have a multi-touch screen.
+const mobileVoiceDefaultOff = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || navigator.userAgentData?.platform === 'Android'
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+A.state.voice = A.util.storage.get('voice', !mobileVoiceDefaultOff && WORLD.voice.enabledByDefault === true);
 A.state.music = A.util.storage.get('music', WORLD.audio.lofiByDefault === true);
 
 /* One browser-local LFM3-Omni session handles speech and answers. */

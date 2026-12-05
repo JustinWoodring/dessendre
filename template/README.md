@@ -24,8 +24,8 @@ with storage blocked. See `on_action` and `tick` in `src/world.cpp` for the opt-
 The switch beside the door toggles the ceiling light without touching the lamp, candle, or hearth.
 Pick up the rotary telephone on the window table to open the same Host conversation as **C**.
 
-Voice and lo-fi are on for new visitors. **Controls & settings** on the entry card lets you switch
-them off before entering. Voice may download about 1.6 GB on first use on devices with WebGPU.
-The room and its readings work without voice.
+Lo-fi is on by default. Voice starts off on iOS and Android and on elsewhere. Change either setting
+under **Controls & settings** before entering. Voice may download about 1.6 GB on first use on
+devices with WebGPU. The room and its readings work without voice.
 
 To start a world of your own, run `tools/new_world.sh ~/Projects/my-world` from the Dessendre checkout.
