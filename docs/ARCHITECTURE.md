@@ -94,10 +94,14 @@ the renderer with their shadow matrices; build the dynamic mesh through `World::
 
 Overlays are a state (`OV_NONE`, journal, index, examine, curator, end card) that freezes movement and
 shows the pointer; `close_overlay` is exported so the page can end one. The clerk's retrieval runs over the
-entries, the exhibits and the brief's paragraphs (title words weigh six times body words); the familiar — the
-local LFM3-Omni-2B model — answers when awake, using the same retrieval ranking to get a short
-set of relevant excerpts. `[read: <file id>]` at the end of its reply opens an entry. `chat_submit` hands
-a question to the page and returns at once; the reply comes back through
+entries, the exhibits and the brief's paragraphs (title words weigh six times body words). A paragraph that a
+`From the brief` rule sends the question to comes first. A question about whatever is in view — one with no
+words of its own, or one asking what is being looked at — is answered from that object's record instead, and
+"What is this?" with nothing in view from the brief's opening paragraph. The familiar — the local
+LFM3-Omni-2B model — answers when awake from the same records, each cut to the sentence that best matches the
+question; for a request to read an entry, the journal file ids follow the records. `[read: <file id>]` at the
+question; for a request to read an entry, the journal file ids follow the records. `[read: <file id>]` at the end
+of its reply opens an entry. `chat_submit` hands a question to the page and returns at once; the reply comes back through
 `chat_answer(id, text)`, and a reply to a question since superseded is dropped. (Suspending `chat_submit`
 instead, under Asyncify, trapped the next frame; the callback needs no Asyncify at all.)
 

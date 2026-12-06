@@ -85,11 +85,12 @@ static std::string stripMd(std::string s){
     return trimStr(s);
 }
 static std::vector<std::string> words(const std::string& s){
-    static const std::set<std::string> STOP = {"the","a","an","of","to","in","on","is","are","was","and","or","it","he","his","for","with","that","this","what","how","why","who",
+    static const std::set<std::string> STOP = {"the","a","an","of","to","in","on","is","am","are","was","and","or","it","he","his","for","with","that","this","what","how","why","who",
         "do","does","you","me","i","about","can","tell","please","some","any","at","by","as","be","from","but","not","have","has","one","all","your","my","we","they","there","which",
         "when","where","read","something","writing","say","much","more","than","then","so","if","into","just","also","up","out","no","yes","it's","its","their","them","has","had","will","would"};
     std::vector<std::string> out; std::string cur;
-    auto push = [&]{ if (cur.size() >= 2){ std::string w = lower(cur); if (w.size() > 3 && w.back() == 's' && !w.ends_with("us")) w.pop_back(); if (!STOP.count(w)) out.push_back(w); } cur.clear(); };
+    // a stop word is dropped before its plural "s" comes off as well, so "this" and "does" never become terms
+    auto push = [&]{ if (cur.size() >= 2){ std::string w = lower(cur); if (!STOP.count(w)){ if (w.size() > 3 && w.back() == 's' && !w.ends_with("us")) w.pop_back(); if (!STOP.count(w)) out.push_back(w); } } cur.clear(); };
     for (unsigned char c : s){ if (std::isalnum(c)) cur += (char)c; else push(); }
     push(); return out;
 }
@@ -206,12 +207,65 @@ static std::vector<std::string> sentences(const std::string& text){
     if (cur.size() > 20) sent.push_back(cur);
     return sent;
 }
+// the first paragraph of the brief holding the needle, or -1
+static int brief_paragraph(const std::string& needle){
+    for (size_t i = 0; i < g_docs.size(); i++) if (g_docs[i].id == "house" && lower(g_docs[i].text).find(lower(needle)) != std::string::npos) return (int)i;
+    return -1;
+}
+// a "From the brief" rule takes a question holding every word of its all-of list, or one word of its any-of list
+static bool faq_matches(const Persona::Faq& f, const std::string& lq){
+    bool ok = true; for (auto& w : f.allOf) ok = ok && lq.find(w) != std::string::npos;
+    bool any = f.anyOf.empty(); for (auto& w : f.anyOf) any = any || lq.find(w) != std::string::npos;
+    return ok && any;
+}
+// the paragraph a "From the brief" rule sends this question to, or -1
+static int briefed_paragraph(const std::string& question){
+    const std::string lq = lower(question);
+    for (auto& f : W.persona.faqs){
+        if (!faq_matches(f, lq)) continue;
+        const int i = brief_paragraph(f.needle);
+        if (i >= 0) return i;
+    }
+    return -1;
+}
+// a paragraph's opening sentence, with the one after it while both fit a record's length
+static std::string lead_quote(const ClerkDoc& d){
+    const std::vector<std::string> s = sentences(d.text);
+    if (s.empty()) return d.text;
+    return s.size() > 1 && s[0].size() + 1 + s[1].size() <= 420 ? s[0] + " " + s[1] : s[0];
+}
+// the brief's opening paragraph, where the house introduces itself, or -1
+static int opening_paragraph(){
+    for (size_t i = 0; i < g_docs.size(); i++) if (g_docs[i].id == "house") return (int)i;
+    return -1;
+}
+// whether the question uses this word on its own
+static bool says_word(const std::string& lq, const char* word){
+    const size_t n = std::strlen(word);
+    for (size_t i = lq.find(word); i != std::string::npos; i = lq.find(word, i + n)){
+        const bool left = i == 0 || !std::isalnum(static_cast<unsigned char>(lq[i - 1]));
+        const bool right = i + n >= lq.size() || !std::isalnum(static_cast<unsigned char>(lq[i + n]));
+        if (left && right) return true;
+    }
+    return false;
+}
+// a question about whatever is in view: "What is this?" has no words of its own, "What am I looking at?" says so
+static bool asks_in_view(const std::string& lq, const std::vector<std::string>& terms){
+    return terms.empty() || lq.find("looking") != std::string::npos;
+}
+// a question that points at something: "Who wrote this?"
+static bool points_at_view(const std::string& lq){
+    return says_word(lq, "this") || says_word(lq, "that") || says_word(lq, "it") || says_word(lq, "here");
+}
+// a paragraph of the brief quoted in its first two sentences and credited
+static bool quote_paragraph(int i, const std::string& credit){
+    if (i < 0) return false;
+    const std::vector<std::string> s = sentences(g_docs[i].text); const std::string quote = s.size() > 1 ? s[0] + " " + s[1] : (s.empty() ? g_docs[i].text : s[0]);
+    say("“" + quote + "” — " + credit + ".", true); return true;
+}
 // a paragraph of the brief holding the needle, quoted in its first two sentences and credited
 static bool fromBrief(const std::string& needle, const std::string& credit){
-    for (auto& d : g_docs) if (d.id == "house" && lower(d.text).find(lower(needle)) != std::string::npos){
-        std::vector<std::string> s = sentences(d.text); std::string quote = s.size() > 1 ? s[0] + " " + s[1] : (s.empty() ? d.text : s[0]);
-        say("“" + quote + "” — " + credit + ".", true); return true; }
-    return false;
+    return quote_paragraph(brief_paragraph(needle), credit);
 }
 
 // Keep source order for equal matches. The clerk needs one hit; the small model gets the best few.
@@ -256,6 +310,33 @@ static std::string sourceQuote(const ClerkDoc& d, const std::vector<std::string>
     return trimStr(quote);
 }
 
+// an interaction's label as plain words: the key hint, the tag and the non-breaking spaces it is drawn with removed
+static std::string plain_label(const std::string& label){
+    std::string out;
+    for (size_t i = 0; i < label.size();){
+        if (label.compare(i, 8, "<b>E</b>") == 0){ i += 8; continue; }
+        if (label.compare(i, 3, "<b>") == 0){ i += 3; continue; }
+        if (label.compare(i, 4, "</b>") == 0){ i += 4; continue; }
+        if (label.compare(i, 6, "&nbsp;") == 0){ i += 6; if (!out.empty() && out.back() != ' ') out += ' '; continue; }
+        if (label[i] == ' ' && (out.empty() || out.back() == ' ')){ i++; continue; }
+        out += label[i++];
+    }
+    if (out.starts_with("· ")) out.erase(0, 2);
+    return trimStr(out);
+}
+// the words of whatever the visitor is looking at, none when nothing is in view
+static std::vector<std::string> looked_at_terms(){
+    if (g_hover < 0 || g_hover >= (int)W.inters.size()) return {};
+    return words(plain_label(W.inters[g_hover].label));
+}
+// the record that best matches what the visitor is looking at, or -1
+static int looked_at_source(const std::vector<std::string>& look_terms){
+    if (look_terms.empty()) return -1;
+    int hit[1];
+    findSources(look_terms, hit);
+    return hit[0];
+}
+
 static std::string currentOverview(){
     const auto& brief = W.persona.currentWork;
     return trimStr(brief.substr(0,brief.find("\n- ")));
@@ -295,17 +376,21 @@ static void clerkAnswer(const std::string& q){
             openJournal((int)i); say(std::string(line("read", "")) + " “" + W.entries[i].title + "”.", true); return; }
         say(line("read_all", ""), true); return;
     }
-    for (auto& f : W.persona.faqs){                                                       // the questions the house answers from its brief
-        bool ok = true; for (auto& w : f.allOf) ok = ok && lq.find(w) != std::string::npos;
-        bool any = f.anyOf.empty(); for (auto& w : f.anyOf) any = any || lq.find(w) != std::string::npos;
-        if (ok && any && fromBrief(f.needle, f.credit)) return;
+    for (auto& f : W.persona.faqs)                                                       // the questions the house answers from its brief
+        if (faq_matches(f, lq) && fromBrief(f.needle, f.credit)) return;
+    const bool about_look = asks_in_view(lq, qw);                                           // "What is this?" asks about whatever is in view
+    const std::vector<std::string> look_terms = about_look ? looked_at_terms() : std::vector<std::string>();
+    const int looked_at = about_look ? looked_at_source(look_terms) : -1;
+    if (qw.empty() && looked_at < 0){                                                       // "What is this?" with nothing in view is about the house itself
+        if (!points_at_view(lq) || !quote_paragraph(opening_paragraph(), "the house")) say(line("ask", ""), true);
+        return;
     }
-    if (qw.empty()){ say(line("ask", ""), true); return; }
     int hits[1];
     findSources(qw, hits);
+    if (looked_at >= 0) hits[0] = looked_at;
     if (hits[0] < 0){ say(line("unknown", "That, I can't tell you; it isn't in the house."), true); return; }
     const ClerkDoc& d = g_docs[hits[0]];
-    std::string ans = "“" + sourceQuote(d, qw) + "” — " + (d.entry >= 0 || d.exhibit >= 0 ? "from " : "") + d.title + ".";
+    std::string ans = "“" + sourceQuote(d, looked_at >= 0 ? look_terms : qw) + "” — " + (d.entry >= 0 || d.exhibit >= 0 ? "from " : "") + d.title + ".";
     if (wantsEntry(q)){
         if (d.entry >= 0){ openJournal(d.entry); ans += std::string(" ") + line("opened", ""); }
         else if (d.exhibit >= 0) examine(d.exhibit);
@@ -315,9 +400,10 @@ static void clerkAnswer(const std::string& q){
 
 // ------------------------------------------------------------------ the conversation
 static std::string roomName(){ return g_zone >= 0 && g_zone < W.nZones ? W.zones[g_zone].label : ""; }
-static std::string contextLine(){
+// where the visitor is, and, for a question that is about it, what they are looking at
+static std::string contextLine(bool with_look){
     std::string c = "The visitor is in " + roomName() + ".";
-    if (g_hover >= 0 && g_hover < (int)W.inters.size()) c += " They are looking at: " + stripMd(W.inters[g_hover].label) + ".";
+    if (with_look && g_hover >= 0 && g_hover < (int)W.inters.size()) c += " They are looking at: " + plain_label(W.inters[g_hover].label) + ".";
     return c;
 }
 
@@ -368,24 +454,42 @@ extern "C" void chat_submit(const char* text){
     std::string sys = "You are "+W.persona.name+", keeper of this house. Answer the latest question in English with one or two short sentences, at most 45 words. "
         "Use only the records below. Current and archived project notes are authoritative for status; older articles may describe ongoing work at the time they were written. If the records don't answer, say so. "
         "For directions, name the exhibit’s physical room, not a file id.\n";
-    if (open) sys += "End with [read: exact file id] for the requested journal entry, only if listed.\n";
-    sys += contextLine()+"\n";
+    if (open) sys += "End with [read: exact file id] for the requested journal entry, only if it is among the journal file ids.\n";
+    const std::string lq = lower(q);
+    const bool points_back = terms.size() <= 2 && !g_lastReply.empty() && (lq.find("it") != std::string::npos || lq.starts_with("and "));
+    const std::vector<std::string> look_terms = looked_at_terms();
+    const int looked_at = looked_at_source(look_terms);
+    const bool about_view = !points_back && asks_in_view(lq, terms);   // "What is this?" and "What am I looking at?" have the view for their subject
+    const bool points_at = !points_back && points_at_view(lq);         // "Who wrote this?" points at it
+    sys += contextLine(about_view || points_at)+"\n";
     {
+        const std::vector<std::string>& query = about_view && looked_at >= 0 ? look_terms : terms;
+        int briefed = briefed_paragraph(q);                      // the author's routing: a "From the brief" paragraph leads
         int hits[3];
-        findSources(terms,hits);
-        for (int hit : hits){
-            if (hit < 0) break;
-            const ClerkDoc& d = g_docs[hit];
+        findSources(query, hits);
+        int shown[3] = {-1, -1, -1};
+        int count = 0;
+        const auto listed = [&](int hit){ return std::find(shown, shown + count, hit) != shown + count; };
+        const auto add = [&](int hit){ if (hit >= 0 && count < 3 && !listed(hit)) shown[count++] = hit; };
+        if (about_view) add(looked_at);
+        add(briefed);
+        if (!about_view && points_at) add(looked_at);              // "Who wrote this?": the thing pointed at, after the author's routing
+        for (int hit : hits) add(hit);
+        if (count == 0 && !points_back && terms.empty() && points_at){ briefed = opening_paragraph(); add(briefed); }   // with nothing in view, "What is this?" is about the house
+        std::string ids;                                         // the journal entries among the records, for a [read: …] tag
+        for (int k = 0; k < count; k++){
+            const ClerkDoc& d = g_docs[shown[k]];
             sys += d.kind == ClerkDoc::Current ? "- Current work: " : d.kind == ClerkDoc::Archived ? "- Archived work: " : "- House record: ";
             sys += d.title;
-            if (open && d.entry >= 0) sys += " (journal file id: "+d.id+")";
-            else if (d.exhibit >= 0){ if (const char* room = exhibitRoom(d.exhibit)) sys += std::string(" (physical exhibit in ")+room+")"; }
-            sys += ": "+(d.kind != ClerkDoc::Record ? d.text : sourceQuote(d,terms))+"\n";
+            if (open && d.entry >= 0) ids += (ids.empty() ? "" : "; ") + d.id + " (" + d.title + ")";
+            if (d.exhibit >= 0){ if (const char* room = exhibitRoom(d.exhibit)) sys += std::string(" (physical exhibit in ")+room+")"; }
+            std::string quote = d.text;
+            if (d.kind == ClerkDoc::Record) quote = shown[k] == briefed ? lead_quote(d) : sourceQuote(d, query);
+            sys += ": "+quote+"\n";
         }
+        if (open) sys += ids.empty() ? "Journal file ids: none\n" : "Journal file ids: " + ids + "\n";
     }
-    if (terms.size() <= 2 && !g_lastReply.empty() &&
-        (lower(q).find("it") != std::string::npos || lower(q).starts_with("and ")))
-        sys += "Previous reply (only to resolve references): "+g_lastReply+"\n";
+    if (points_back) sys += "Previous reply (only to resolve references): "+g_lastReply+"\n";
     g_lastQuestion = std::move(q);
     g_lastReply.clear();
     jb_curator_typing(1);

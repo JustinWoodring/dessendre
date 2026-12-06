@@ -120,7 +120,8 @@ camp = "What is this place?", "Who is…", "Read me…" ← by zone key: the thr
 ## From the brief
 - all of: justin, who → "call him the keeper" — the keeper     ← answered from the brief before any search:
 - any of: place, where am i → "four rooms and a camp" — the house   every word / one word, in a paragraph holding
-                                                                   the needle, quoted in its first two sentences
+                                                                   the needle, quoted in its first two sentences;
+                                                                   the same paragraph leads the model's records
 ## The card tray
 - [GitHub](https://github.com/…)                   ← the links on the end card
 ```

@@ -39,7 +39,7 @@ bool personaParse(const std::string& md, Persona& p, std::string* why){
             if (t[0] != '-') continue;                                                 // prose
             bool all = t.rfind("- all of:", 0) == 0; if (!all && t.rfind("- any of:", 0) != 0) return fail("expected  - all of: … or  - any of: …");
             size_t arrow = t.find("→"); if (arrow == std::string::npos) return fail("expected  → \"needle\" — credit");
-            Persona::Faq f; std::vector<std::string> ws = splitStr(t.substr(8, arrow - 8), ',');
+            Persona::Faq f; std::vector<std::string> ws = splitStr(t.substr(10, arrow - 10), ',');   // the words follow "- all of: " or "- any of: "
             if (all) f.allOf = ws; else f.anyOf = ws;
             size_t q0 = t.find('"', arrow), q1 = q0 == std::string::npos ? q0 : t.find('"', q0 + 1); if (q1 == std::string::npos) return fail("the needle goes in quotes");
             f.needle = t.substr(q0 + 1, q1 - q0 - 1);
