@@ -55,6 +55,7 @@ struct Exhibit {
 // file (see runtime.cpp: parsePersona); every field can also be set in code.
 struct Persona {
     std::string name = "The Guide", clerkName = "The Clerk", visitorName = "Visitor", askPlaceholder = "Ask the guide…";
+    std::string character;                                    // voice and identity instructions, not indexed as house facts
     std::string brief;                                        // historical notes and sources of house facts
     std::string currentWork;                                  // overview paragraph followed by active project notes
     std::string archivedWork;                                 // optional authoritative archive notes

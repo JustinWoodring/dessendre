@@ -102,11 +102,14 @@ nearest unnamed seat within 2.6 m) · `AC_SLEEP` (the end card; **Esc** returns 
 
 ## The persona file
 
-One markdown page, read with `personaParse(md, world.persona)`. The title is the guide's name. Six sections
-are the engine's; every other line is the brief the local model answers from.
+One markdown page, read with `personaParse(md, world.persona)`. The title is the guide's name. The optional
+`## Character` section sets the guide's voice and role for the local model; it is not indexed as a house
+record. Other prose outside the engine's named sections forms the searchable brief.
 
 ```markdown
 # The Curator
+## Character
+Warm, dry and brief. You mind the house while the keeper is away.
 ## The house
 Four rooms and a camp. …                           ← the brief: prose, any headings not listed below
 ## Spoken lines

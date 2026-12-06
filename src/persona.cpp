@@ -12,6 +12,7 @@ bool personaParse(const std::string& md, Persona& p, std::string* why){
         lineNo++;
         if (!ln.empty() && ln.back() == '\r') ln.pop_back();
         if (!ln.empty() && ln[0] == '#'){ section = ln; if (section.rfind("# ", 0) == 0 && p.name == "The Guide") p.name = trimStr(ln.substr(2)); continue; }
+        if (section == "## Character"){ p.character += ln; p.character += '\n'; continue; }
         if (section == "## Current work"){ p.currentWork += ln; p.currentWork += '\n'; continue; }
         if (section == "## Archived work"){ p.archivedWork += ln; p.archivedWork += '\n'; continue; }
         const bool own = section.rfind("## Spoken lines", 0) == 0 || section.rfind("## The card tray", 0) == 0 || section.rfind("## Suggestions", 0) == 0
@@ -49,6 +50,7 @@ bool personaParse(const std::string& md, Persona& p, std::string* why){
     }
     // the brief without its title, trimmed
     size_t a = brief.find_first_not_of("\n "); p.brief = a == std::string::npos ? "" : brief.substr(a);
+    p.character = trimStr(p.character);
     p.currentWork = trimStr(p.currentWork);
     return true;
 }

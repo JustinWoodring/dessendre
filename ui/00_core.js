@@ -122,8 +122,11 @@ const Voice = A.Voice = {
     }
     if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
   },
-  async wake(){
-    if (this.state !== 'sleep') return;
+  wake(){
+    if (this.state === 'sleep') this._loading = this.load();
+    return this._loading;
+  },
+  async load(){
     this.set('loading', 'waking…');
     try {
       if (!navigator.gpu) throw new Error('no WebGPU in this browser');
@@ -135,7 +138,7 @@ const Voice = A.Voice = {
         this.set('loading', note);
       } });
       this.session = model.create_session();
-      this.set('ready', 'LFM3-Omni-2B');
+      this.set('ready', 'ready');
     } catch (e){ this.set('offline', String(e.message || e).slice(0, 90)); }
   },
   generate(mode, messages, options){
@@ -151,10 +154,10 @@ const Voice = A.Voice = {
     finally { await g.result.catch(() => null); }
     return text.trim();
   },
-  ask(sys, usr, signal){
+  ask(messages, signal){
     return this.serial(async () => {
       if (signal.aborted) return null;
-      return await this.text([{ role: 'system', content: sys }, { role: 'user', content: usr }],96,signal) || null;
+      return await this.text(messages,96,signal) || null;
     });
   },
   serial(job){ const run = this._chain.then(job, job); this._chain = run.then(() => {}, () => {}); return run; }

@@ -105,9 +105,7 @@ function submit(text){
   input.value = '';
   Speech().stop();                     // a question interrupts the Curator: he listens
   JB.curatorSay({ who: 'you', text, speak: false });
-  const local = A.guideContext?.answer(text);
-  if (local) JB.curatorSay({ text: local, speak: true });
-  else U.ccall('chat_submit', null, ['string'], [text]);
+  U.ccall('chat_submit', null, ['string'], [text]);
 }
 function close(){
   U.ccall('close_overlay');
@@ -135,7 +133,6 @@ JB.curatorOpen = (o) => {
   o = o || {};
   mount();
   const context = A.guideContext?.open();
-  if (context?.suggestions) o.suggestions = context.suggestions;
   if (Array.isArray(o.suggestions)) suggestions = o.suggestions.map(String).slice(0, 3);
   if (o.hint != null) hint = String(o.hint);
   renderChips(); renderHint();
@@ -178,22 +175,24 @@ function renderChip(){
   if (!chip) return;
   const s = A.Voice.state, llmNote = A.Voice.note;
   chip.className = 'ask-chip ' + s;
-  chip.textContent = 'FAMILIAR: ' + (s === 'ready' ? 'awake · ' + llmNote : s === 'loading' ? (llmNote || 'waking…')
+  chip.textContent = 'FAMILIAR: ' + (s === 'ready' ? 'awake' : s === 'loading' ? (llmNote || 'waking…')
                      : s === 'offline' ? 'offline — the clerk answers' : 'asleep');
 }
-/* read-only, for the engine: 'sleep' · 'loading' · 'ready' · 'offline' */
-Object.defineProperty(JB, 'llmState', { get: () => A.Voice.state });
 A.Voice.onChanged(renderChip);
 JB.conjure = () => A.Voice.wake();
 
-/* A new question supplants the last. A slow or failed answer falls back to the clerk. */
-JB.askLLM = async (sys, usr) => {
-  if (A.Voice.state !== 'ready') return null;
+/* A new question supplants the last, even while the familiar is loading. */
+JB.askLLM = async (sys, usr, history) => {
   question?.abort();
   const abort = question = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 40000);
-  try { return await A.Voice.ask(sys, usr, abort.signal); }
-  catch (e){ if (!abort.signal.aborted) console.warn('Dessendre familiar:', e); return null; }
+  let timer;
+  try {
+    await A.Voice.wake();
+    if (abort.signal.aborted || A.Voice.state !== 'ready') return null;
+    timer = setTimeout(() => abort.abort(), 40000);
+    const messages = [{ role: 'system', content: sys }, ...history, { role: 'user', content: usr }];
+    return await A.Voice.ask(messages, abort.signal);
+  } catch (e){ if (!abort.signal.aborted) console.warn('Dessendre familiar:', e); return null; }
   finally { clearTimeout(timer); if (question === abort) question = null; }
 };
 })();

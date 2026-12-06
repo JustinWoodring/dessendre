@@ -97,12 +97,11 @@ shows the pointer; `close_overlay` is exported so the page can end one. The cler
 entries, the exhibits and the brief's paragraphs (title words weigh six times body words). A paragraph that a
 `From the brief` rule sends the question to comes first. A question about whatever is in view — one with no
 words of its own, or one asking what is being looked at — is answered from that object's record instead, and
-"What is this?" with nothing in view from the brief's opening paragraph. The familiar — the local
-LFM3-Omni-2B model — answers when awake from the same records, each cut to the sentence that best matches the
-question; for a request to read an entry, the journal file ids follow the records. `[read: <file id>]` at the
-question; for a request to read an entry, the journal file ids follow the records. `[read: <file id>]` at the end
-of its reply opens an entry. `chat_submit` hands a question to the page and returns at once; the reply comes back through
-`chat_answer(id, text)`, and a reply to a question since superseded is dropped. (Suspending `chat_submit`
+"What is this?" with nothing in view from the brief's opening paragraph. The local model gets the guide's
+character, relevant records, and the three most recent completed exchanges from this visit. For a request to
+read, the journal file ids follow the records. A `[read: <file id>]` tag opens an entry.
+`chat_submit` hands every question to the page and returns at once; the page waits for model startup if needed.
+The reply comes back through `chat_answer(id, text)`, and a superseded reply is dropped. (Suspending `chat_submit`
 instead, under Asyncify, trapped the next frame; the callback needs no Asyncify at all.)
 
 ## The page
@@ -114,7 +113,7 @@ sets `window.DessendreWorld` from `world.yaml`. The modules publish `Dessendre` 
 
 Speech and answers share one browser-local LFM3-Omni-2B session. Audio streams at 24 kHz, and the reader
 highlights sentences as they are reached. Set `voice.tts` to choose a supported voice. The clerk answers
-until the model is ready or when a generation fails. No system voice is used, and neither narration text
+only if the local model is unavailable or generation fails. No system voice is used, and neither narration text
 nor questions leave the browser. All other sound is procedural WebAudio: a graph of filtered noise loops and oscillators per room
 bed, scheduled a little ahead of time; one-shots for steps, paper, the bell, the piano. The gramophone
 composes its lo-fi loop — a slow chord progression over vinyl noise — with the same API.

@@ -23,18 +23,16 @@ EM_JS(void, jb_curator_say, (const char* json), { window.JBridge.curatorSay(JSON
 EM_JS(void, jb_curator_open, (const char* json), { window.JBridge.curatorOpen(JSON.parse(UTF8ToString(json))); });
 EM_JS(void, jb_curator_close, (), { window.JBridge.curatorClose(); });
 EM_JS(void, jb_curator_typing, (int on), { window.JBridge.curatorTyping(!!on); });
-EM_JS(void, jb_conjure, (), { window.JBridge.conjure(); });
-// the familiar's state: 'sleep' (never woken) · 'loading' · 'ready' · 'offline' (no WebGPU, or it failed)
-EM_JS(int, jb_llm_state, (const char* want), { return window.JBridge.llmState === UTF8ToString(want) ? 1 : 0; });
 // a preference kept in the page's storage, under the world's namespace; null when unset
 EM_JS(char*, jb_pref_get, (const char* key), { const v = window.Dessendre.util.storage.get(UTF8ToString(key), null); return v == null ? 0 : stringToNewUTF8(String(v)); });
 EM_JS(void, jb_pref_set, (const char* key, const char* value), { window.Dessendre.util.storage.set(UTF8ToString(key), UTF8ToString(value)); });
 // the familiar: the question goes to the page and the runtime carries on; the reply, when it comes, enters through chat_answer(id, reply).
 // Returns the question's id. (No sleeping the runtime for it: under Asyncify its own next frame would trap.)
-EM_JS(int, jb_ask_llm, (const char* sys, const char* usr), {
-  var id = window.__dessendreChatId = (window.__dessendreChatId | 0) + 1, s = UTF8ToString(sys), u = UTF8ToString(usr);
+EM_JS(int, jb_ask_llm, (const char* sys, const char* usr, const char* history), {
+  var id = window.__dessendreChatId = (window.__dessendreChatId | 0) + 1;
+  var s = UTF8ToString(sys), u = UTF8ToString(usr), turns = JSON.parse(UTF8ToString(history));
   var back = ans => Module.ccall('chat_answer', null, ['number', 'string'], [id, ans == null ? "" : String(ans)]);
-  Promise.resolve().then(() => window.JBridge.askLLM(s, u)).then(back, () => back(null));
+  Promise.resolve().then(() => window.JBridge.askLLM(s, u, turns)).then(back, () => back(null));
   return id;
 });
 // the read ledger, as a JSON array of file ids
