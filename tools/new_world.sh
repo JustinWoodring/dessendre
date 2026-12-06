@@ -14,10 +14,17 @@ rm -rf "$DIR/.build" "$DIR/index.html" "$DIR/index.data"            # the parlou
 python3 - "$DIR" "$ID" "$TITLE" <<'PY'
 import pathlib, sys
 root, id_, title = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+(root / "assets" / "art" / "social-preview.jpg").unlink(missing_ok=True)
 for p in root.rglob("*"):
     if not p.is_file() or p.suffix not in {".cpp", ".h", ".md", ".yaml", ".html", ".sh"}:
         continue
     s = p.read_text()
+    if p == root / "src" / "shell.html":
+        before, marker, after = s.partition("<!-- Parlour publication metadata -->\n")
+        if marker:
+            s = before + after.split("<!-- End Parlour publication metadata -->\n", 1)[1]
+    elif p == root / "world.yaml":
+        s = "".join(line for line in s.splitlines(keepends=True) if " # Parlour publication asset;" not in line)
     s = s.replace("parlour", id_).replace("Parlour", title).replace("PARLOUR", title.upper())
     p.write_text(s)
 PY

@@ -15,4 +15,6 @@ audio:
     night: { wind: 1, fire: 0, clock: 0, insects: 0.8, room: 0.1, bright: 1 }
     "parlour": { wind: 0.15, fire: 1, clock: 0, insects: 0, room: 0.6, bright: 0.2 }
 loading:
-  direct: ["assets/art/dessendre-logo.svg"]
+  direct:
+    - assets/art/dessendre-logo.svg
+    - assets/art/social-preview.jpg # Parlour publication asset; omitted in new worlds.
