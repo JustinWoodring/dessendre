@@ -9,7 +9,6 @@
 #include <map>
 #include <span>
 
-struct Camera { V3 pos; V3 at; float fov = 1.05f; };
 class Renderer {
 public:
     // compiles the programs, creates the targets, loads the environment map (an equirectangular .hdr)

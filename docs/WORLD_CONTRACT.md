@@ -77,6 +77,7 @@ colliders to `cols` after `buildStatic` — hand back a mutable reference (a fun
 | `onAction(arg, host)` | **E** on an `AC_CUSTOM` box | the world's own verbs, numbered as the world likes |
 | `onSeatKey(seatId, digit, host)` | 1–8 while seated at a named seat (`Seat::id >= 0`) | an instrument's notes, a desk's drawers |
 | `tick(dt, host)` | every frame, after the move | optional: anything the world keeps between frames (a candle that begins unlit, a figure that keeps to his desk) |
+| `camera(dt)` | every frame, instead of walking | optional: own the view outright, as a presentation does. Return the `Camera {pos, at, fov}` for this frame (`fov` in radians, vertical). While set, the visitor neither walks nor steers the view, and `pos` is the eye that is drawn and shadowed. Unset it to give the view back. |
 
 ### `Host`: what the hooks may call
 

@@ -122,6 +122,9 @@ struct World {
     std::function<void(int arg, Host&)> onAction;            // AC_CUSTOM
     std::function<void(int seatId, int digit, Host&)> onSeatKey;   // 1–8 while seated at a named seat
     std::function<void(float dt, Host&)> tick;               // optional, every frame after the move
+    // A world may own the view outright, as a presentation does: return the camera for this frame.
+    // The visitor then neither walks nor steers the view, and `eye` drives what is drawn and shadowed.
+    std::function<Camera(float dt)> camera;
 };
 
 // what the runtime offers to a world's hooks

@@ -826,14 +826,14 @@ static EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* e, void*){
     return EM_FALSE;
 }
 static EM_BOOL onMouseMove(int, const EmscriptenMouseEvent* e, void*){
-    if (g_started && g_overlay == OV_NONE && !jb_unlocked()) turnView(e->movementX*.0022f, -e->movementY*.0022f);
+    if (g_started && g_overlay == OV_NONE && !W.camera && !jb_unlocked()) turnView(e->movementX*.0022f, -e->movementY*.0022f);
     return EM_FALSE;
 }
 static EM_BOOL onResize(int, const EmscriptenUiEvent*, void*);
 static void onResizeNow(){ onResize(0, nullptr, nullptr); }
 
 // ------------------------------------------------------------------ shadows
-static void setShadowMatrices(){
+static void setShadowMatrices(V3 eye){
     Renderer::Shadow shadows[4]; int count = 0;
     if (qualityTier() == LOW_TIER){ R.setShadows({}); return; }
     for (int i = 0; i < W.nlights && count < 4; i++){
@@ -845,7 +845,7 @@ static void setShadowMatrices(){
             const V3 forward = norm(L.dir), up = std::fabs(forward.y) > .98f ? V3{0,0,1} : V3{0,1,0};
             M4 v = M4::lookAt(forward*70.f,{0,0,0},up);
             auto snap = [](float x,float step){ return std::round(x/step)*step; };
-            const V3 pEye=v.point(P.eye);
+            const V3 pEye=v.point(eye);
             v.m[12] -= snap(pEye.x,5.5f); v.m[13] -= snap(pEye.y,4.f); v.m[14] -= snap(pEye.z+70.f,8.f);
             const M4 p = M4::ortho(-22.f,22.f,-16.f,16.f,20.f,130.f);
             s.lvp = M4::mul(p, v); s.biasC = 0.004f; s.biasS = 0.006f; continue;   // a 110 m ortho: a tenth of a percent is ten centimetres
@@ -870,7 +870,7 @@ static void frame(){
     tuneQuality(frameDt);
     if (!g_reducedMotion) g_visualTime += (float)dt;
     const float t = g_visualTime;
-    move(dt);
+    if (!W.camera) move(dt);                                             // a world that owns the view does the moving
     // Reduce camera movement without changing where the visitor is looking.
     const float gy = W.groundY ? W.groundY(P.pos.x, P.pos.z) : 0.f;
     if (!P.seated()) P.pos.y += (gy - P.pos.y)*(g_reducedMotion ? 1.f : std::min(1.f, (float)dt*14.f));
@@ -912,12 +912,6 @@ static void frame(){
         if (!g_reducedMotion && L.flicker && L.intensity > 0.f){ float ph = (float)i*1.7f; L.intensity *= 1.f + 0.10f*std::sin(t*9.3f + ph) + 0.07f*std::sin(t*21.7f + ph*2.3f) + 0.05f*std::sin(t*43.1f + ph*0.7f); }
     }
     R.setLights(W.lights, W.nlights);
-    setShadowMatrices();
-    // what moves
-    g_dyn.v.clear();
-    DynRanges r{0, 0, 0, 0};
-    if (W.buildDynamic) W.buildDynamic(g_dyn, t, P.yaw, st, r);
-    r.total = (int)g_dyn.v.size(); g_dynVerts = r.total;
     // the view
     V3 aim = fwd;
     if (!g_started && !g_reducedMotion){
@@ -925,6 +919,13 @@ static void frame(){
         aim = {std::sin(yaw)*cp, fwd.y, -std::cos(yaw)*cp};
     }
     Camera cam{P.eye, P.eye+aim, 1.05f};
+    if (W.camera) cam = W.camera((float)dt);
+    setShadowMatrices(cam.pos);                                          // the moon's map follows whichever eye is drawing
+    // what moves
+    g_dyn.v.clear();
+    DynRanges r{0, 0, 0, 0};
+    if (W.buildDynamic) W.buildDynamic(g_dyn, t, P.yaw, st, r);
+    r.total = (int)g_dyn.v.size(); g_dynVerts = r.total;
     R.draw(cam, g_dyn, r, t, g_grade);
     if (!g_cpuReleased && g_started){ matReleaseCpu(); g_cpuReleased = true; }
     if (g_arrival_line && now >= g_greetAt && g_overlay == OV_NONE){
@@ -1022,7 +1023,7 @@ EMSCRIPTEN_KEEPALIVE void visit_steer(float x, float y){
     }
 }
 EMSCRIPTEN_KEEPALIVE void visit_look(float dx, float dy){
-    if (g_started && g_overlay == OV_NONE) turnView(dx*.004f, -dy*.004f);
+    if (g_started && g_overlay == OV_NONE && !W.camera) turnView(dx*.004f, -dy*.004f);
 }
 EMSCRIPTEN_KEEPALIVE void visit_reduced_motion(int on){
     g_reducedMotion = on != 0;

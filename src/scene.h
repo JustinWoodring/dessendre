@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+
+struct Camera { V3 pos; V3 at; float fov = 1.05f; };   // where the eye is, what it looks at, and its vertical field of view
 struct Light {
     V3 pos{};
     V3 col{};
