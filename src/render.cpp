@@ -318,10 +318,12 @@ float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return
 // This perspective projection has clip.w = -view.z; undo just the depth mapping for the taps.
 float viewZ(float d){ return -uProj[3][2] / (d*2.0 - 1.0 + uProj[2][2]); }
 void main(){
-  vec2 uv = gl_FragCoord.xy/uRes; float d0 = texture(uD, uv).x; if (d0 > 0.9999){ frag = vec4(1.0); return; }
+  vec2 uv = gl_FragCoord.xy/uRes; float d0 = texture(uD, uv).x;
   float z0 = viewZ(d0);
   vec3 P = vec3((uv*2.0 - 1.0) * (-z0 / vec2(uProj[0][0], uProj[1][1])), z0);
   vec3 N = normalize(cross(dFdx(P), dFdy(P)));
+  // Evaluate derivatives before depth can split a fragment quad at a silhouette.
+  if (d0 > 0.9999){ frag = vec4(1.0); return; }
   float ang = h21(gl_FragCoord.xy) * 6.2831853;
   vec3 T = normalize(abs(N.z) < 0.9 ? cross(N, vec3(0,0,1)) : cross(N, vec3(1,0,0))); vec3 B = cross(N, T);
   vec2 dir = vec2(cos(ang),sin(ang));
@@ -562,20 +564,23 @@ bool Renderer::init(const char* envHdrPath, int shadowSize){
     if (!pSurf || !pDepth || !pShaft || !pSsao || !pAoBlur || !pBright || !pBlur || !pPost) return false;
     auto L = [&](GLuint p, const char* n){ return glGetUniformLocation(p, n); };
     U.vp = L(pSurf, "uVP"); U.m = L(pSurf, "uM"); U.base = L(pSurf, "uBase"); U.nm = L(pSurf, "uNM"); U.arm = L(pSurf, "uARM");
-    U.wind = L(pSurf, "uWind"); U.time = L(pSurf, "uTime");
+    U.wind = {L(pSurf, "uWind")}; U.time = L(pSurf, "uTime");
     uDetailFade = L(pSurf, "uDetailFade");
     UR = {L(pSurf,"uReflectionStrength"), L(pSurf,"uView")};
-    U.hasnm = L(pSurf, "uHasNM"); U.hasarm = L(pSurf, "uHasARM"); U.tint = L(pSurf, "uTint"); U.scale = L(pSurf, "uScale"); U.proj = L(pSurf, "uProj"); U.mode = L(pSurf, "uMode");
-    U.opacity = L(pSurf, "uOpacity");
-    U.emis = L(pSurf, "uEmis"); U.emisColor = L(pSurf, "uEmisColor"); U.rough = L(pSurf, "uRough"); U.metal = L(pSurf, "uMetal"); U.sheen = L(pSurf, "uSheen");
-    U.inlay = L(pSurf, "uInlay"); U.additive = L(pSurf, "uAdditive"); U.inlayColor = L(pSurf, "uInlayColor"); U.inlayRough = L(pSurf, "uInlayRough"); U.alphaTest = L(pSurf, "uAlphaTest");
+    U.hasnm = {L(pSurf, "uHasNM")}; U.hasarm = {L(pSurf, "uHasARM")}; U.tint = {L(pSurf, "uTint")};
+    U.scale = {L(pSurf, "uScale")}; U.proj = {L(pSurf, "uProj")}; U.mode = {L(pSurf, "uMode")};
+    U.opacity = {L(pSurf, "uOpacity")};
+    U.emis = {L(pSurf, "uEmis")}; U.emisColor = {L(pSurf, "uEmisColor")};
+    U.rough = {L(pSurf, "uRough")}; U.metal = {L(pSurf, "uMetal")}; U.sheen = {L(pSurf, "uSheen")};
+    U.inlay = {L(pSurf, "uInlay")}; U.additive = {L(pSurf, "uAdditive")}; U.inlayColor = {L(pSurf, "uInlayColor")};
+    U.inlayRough = {L(pSurf, "uInlayRough")}; U.alphaTest = {L(pSurf, "uAlphaTest")};
     U.eye = L(pSurf, "uEye"); U.shadow = L(pSurf, "uShadow"); U.lvp = L(pSurf, "uLVP"); U.biasC = L(pSurf, "uBiasC"); U.biasS = L(pSurf, "uBiasS"); U.lp = L(pSurf, "uLP"); U.lc = L(pSurf, "uLC"); U.ls = L(pSurf, "uLS");
     U.shadowMask = L(pSurf, "uShadowMask");
     U.ln = L(pSurf, "uLN"); U.ndyn = L(pSurf, "uNDyn"); U.probes = L(pSurf, "uProbes"); U.probeTexel = L(pSurf, "uProbeTexel"); U.nzones = L(pSurf, "uNZones");
     U.za = L(pSurf, "uZA"); U.zb = L(pSurf, "uZB"); U.zc = L(pSurf, "uZC"); U.zlo = L(pSurf, "uZLo"); U.zhi = L(pSurf, "uZHi");
     U.env = L(pSurf, "uEnv"); U.moonDir = L(pSurf, "uMoonDir"); U.skyGain = L(pSurf, "uSkyGain");
-    UT = {L(pSurf,"uTerrain"),L(pSurf,"uGrass"),L(pSurf,"uRock"),L(pSurf,"uGrassNormal"),L(pSurf,"uRockNormal"),
-          L(pSurf,"uGrassTint"),L(pSurf,"uRockTint"),L(pSurf,"uAurora")};
+    UT = {{L(pSurf,"uTerrain")},L(pSurf,"uGrass"),L(pSurf,"uRock"),L(pSurf,"uGrassNormal"),L(pSurf,"uRockNormal"),
+          {L(pSurf,"uGrassTint")},{L(pSurf,"uRockTint")},L(pSurf,"uAurora")};
     U.fogIn = L(pSurf, "uFogIn"); U.fogOut = L(pSurf, "uFogOut"); U.fogInK = L(pSurf, "uFogInK"); U.fogOutK = L(pSurf, "uFogOutK");
     U.enc = L(pSurf, "uEnc"); U.debug = L(pSurf, "uDebug"); U.specGain = L(pSurf, "uSpecGain"); U.probeGain = L(pSurf, "uProbeGain");
     UD.lvp = L(pDepth, "uLVP"); UD.m = L(pDepth, "uM");
@@ -927,34 +932,33 @@ void Renderer::setDebug(int mode){
     m_debug = mode;
 }
 
-void Renderer::applyMaterial(int mat){
+void Renderer::applyMaterial(int mat, bool alphaTest){
     const MatDef& d = matDef(mat);
     const auto& gpu = m_materialTextures[mat];
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, gpu.base);
     glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, gpu.nm ? gpu.nm : flat(m_flatNM, 0.5f, 0.5f, 1.f));
     glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, gpu.arm ? gpu.arm : flat(m_flatARM, 1.f, 0.6f, 0.f));
-    glUniform1i(U.hasnm, gpu.nm != 0); glUniform1i(U.hasarm, gpu.arm != 0);
-    glUniform1f(U.wind, d.wind);
-    glUniform1f(U.opacity, 0.f);
-    glUniform3f(U.tint, d.tint.x, d.tint.y, d.tint.z); glUniform1f(U.scale, d.scale); glUniform1i(U.proj, d.proj); glUniform1i(U.mode, d.mode);
+    U.hasnm.set(gpu.nm != 0); U.hasarm.set(gpu.arm != 0);
+    U.wind.set(d.wind);
+    U.opacity.set(0.f);
+    U.tint.set(d.tint); U.scale.set(d.scale); U.proj.set(d.proj); U.mode.set(d.mode);
     const bool terrain = d.terrainGrass >= 0 && d.terrainRock >= 0;
-    glUniform1i(UT.active,terrain);
+    UT.active.set(terrain);
     if (terrain){
         const auto& grass = m_materialTextures[d.terrainGrass]; const auto& rock = m_materialTextures[d.terrainRock];
         glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,grass.base);
         glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D,rock.base);
         glActiveTexture(GL_TEXTURE8); glBindTexture(GL_TEXTURE_2D,grass.nm);
         glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D,rock.nm);
-        const V3 g = matDef(d.terrainGrass).tint, r = matDef(d.terrainRock).tint;
-        glUniform3f(UT.grassTint,g.x,g.y,g.z); glUniform3f(UT.rockTint,r.x,r.y,r.z);
+        UT.grassTint.set(matDef(d.terrainGrass).tint); UT.rockTint.set(matDef(d.terrainRock).tint);
     }
-    glUniform1f(U.emis, d.emis); glUniform3f(U.emisColor, 1.f, 1.f, 1.f);
-    glUniform1f(U.rough, d.rough); glUniform1f(U.metal, d.metal); glUniform1f(U.sheen, d.sheen);
-    glUniform1i(U.inlay, d.inlay ? 1 : 0); glUniform3f(U.inlayColor, d.inlayColor.x, d.inlayColor.y, d.inlayColor.z); glUniform1f(U.inlayRough, d.inlayRough);
-    glUniform1i(U.alphaTest, 0);
+    U.emis.set(d.emis); U.emisColor.set({1.f,1.f,1.f});
+    U.rough.set(d.rough); U.metal.set(d.metal); U.sheen.set(d.sheen);
+    U.inlay.set(d.inlay != nullptr); U.inlayColor.set(d.inlayColor); U.inlayRough.set(d.inlayRough);
+    U.alphaTest.set(alphaTest);
     // how this material blends, should it be drawn in a blended pass
-    if (d.additive){ glBlendFunc(GL_ONE, GL_ONE); glUniform1i(U.additive, 1); }
-    else { glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glUniform1i(U.additive, 0); }
+    glBlendFunc(d.additive ? GL_ONE : GL_SRC_ALPHA, d.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    U.additive.set(d.additive);
 }
 
 void Renderer::drawStatic(int pass, const Frustum& frustum, bool reflections){
@@ -965,8 +969,7 @@ void Renderer::drawStatic(int pass, const Frustum& frustum, bool reflections){
         if (!m_materialTextures[b.mat].base || !frustum.intersects(b.bounds)) continue;
         const MatDef& d = matDef(b.mat);
         if (pass == 2 ? d.mode != MM_SKY : pass == 1 ? d.mode != MM_GLASS : d.mode == MM_GLASS || d.mode == MM_SKY) continue;
-        applyMaterial(b.mat);
-        glUniform1i(U.alphaTest, d.alphaCoverage ? 1 : 0);
+        applyMaterial(b.mat,d.alphaCoverage);
         if (reflections && strength != d.reflection){ strength = d.reflection; glUniform1f(UR.strength,strength); }
         if (b.chunks.size() > 1) drawChunks(b.buf.vao,b.chunks,frustum,false);
         else { glBindVertexArray(b.buf.vao); glDrawArrays(GL_TRIANGLES,0,b.buf.count); }
@@ -988,8 +991,7 @@ void Renderer::drawDetails(const Frustum& frustum, V3 eye){
             if (!m_materialTextures[piece.mat].base) continue;
             if (piece.mat != material){
                 material = piece.mat;
-                applyMaterial(material);
-                glUniform1i(U.alphaTest, matDef(material).alphaCoverage ? 1 : 0);
+                applyMaterial(material,matDef(material).alphaCoverage);
             }
             glDrawArrays(GL_TRIANGLES,piece.first,piece.count);
         }
@@ -1022,7 +1024,7 @@ void Renderer::drawDetailShadows(const Frustum& frustum){
 
 void Renderer::drawFurniture(int pass, const Frustum& frustum, const std::function<bool(int)>& visible){
     if (!m_models || !m_inst || m_debug == 13) return;
-    if (pass >= 0){ glUniform1f(U.wind,0.f); glUniform1i(UT.active,0); }
+    if (pass >= 0){ U.wind.set(0.f); UT.active.set(0); }
     for (size_t ii = 0; ii < m_inst->size(); ii++){
         if (visible && !visible((int)ii)) continue;
         const GInstance& fi = (*m_inst)[ii]; const GModel& gm = (*m_models)[fi.model];
@@ -1047,17 +1049,17 @@ void Renderer::drawFurniture(int pass, const Frustum& frustum, const std::functi
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, (mt.base && !mt.cpu.glow) ? mt.base : flat(m_flatWhite, 1.f, 1.f, 1.f));   // a lamp's glass is white: its own texture is the dark pane
             glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, mt.nm ? mt.nm : flat(m_flatNM, 0.5f, 0.5f, 1.f));
             glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, mt.arm ? mt.arm : flat(m_flatARM, 1.f, 0.6f, 0.f));
-            glUniform1i(U.hasnm, mt.nm ? 1 : 0); glUniform1i(U.hasarm, mt.arm ? 1 : 0);
-            glUniform3f(U.tint, mt.cpu.baseFactor[0]*fi.dye.x, mt.cpu.baseFactor[1]*fi.dye.y, mt.cpu.baseFactor[2]*fi.dye.z);
-            if (mt.cpu.emis[0] + mt.cpu.emis[1] + mt.cpu.emis[2] > 0.01f) glUniform3f(U.tint, mt.cpu.baseFactor[0], mt.cpu.baseFactor[1], mt.cpu.baseFactor[2]);
-            glUniform1f(U.opacity, mt.cpu.baseFactor[3]);
-            glUniform1f(U.scale, 1.f); glUniform1i(U.proj, PR_UV);
+            U.hasnm.set(mt.nm != 0); U.hasarm.set(mt.arm != 0);
+            const V3 dye = em > 0.01f ? V3{1.f,1.f,1.f} : fi.dye;
+            U.tint.set({mt.cpu.baseFactor[0]*dye.x,mt.cpu.baseFactor[1]*dye.y,mt.cpu.baseFactor[2]*dye.z});
+            U.opacity.set(mt.cpu.baseFactor[3]);
+            U.scale.set(1.f); U.proj.set(PR_UV);
             bool lamp = mt.cpu.glow;
-            glUniform1i(U.mode, mt.cpu.flame ? MM_UNLIT : (blend && !lamp ? MM_GLASS : (em > 0.01f || lamp ? MM_EMISSIVE : MM_SURF)));
-            glUniform1f(U.emis, mt.cpu.flame ? 1.3f : (lamp ? 0.85f : em * 0.9f));
-            glUniform3f(U.emisColor, lamp ? 1.f : (mt.cpu.emis[0] > 0.f ? mt.cpu.emis[0] : 1.f), lamp ? 0.72f : (mt.cpu.emis[1] > 0.f ? mt.cpu.emis[1] : 1.f), lamp ? 0.42f : (mt.cpu.emis[2] > 0.f ? mt.cpu.emis[2] : 1.f));
+            U.mode.set(mt.cpu.flame ? MM_UNLIT : (blend && !lamp ? MM_GLASS : (em > 0.01f || lamp ? MM_EMISSIVE : MM_SURF)));
+            U.emis.set(mt.cpu.flame ? 1.3f : (lamp ? 0.85f : em * 0.9f));
+            U.emisColor.set({lamp ? 1.f : (mt.cpu.emis[0] > 0.f ? mt.cpu.emis[0] : 1.f), lamp ? 0.72f : (mt.cpu.emis[1] > 0.f ? mt.cpu.emis[1] : 1.f), lamp ? 0.42f : (mt.cpu.emis[2] > 0.f ? mt.cpu.emis[2] : 1.f)});
             bool cloth = fi.dye.x < 0.99f || fi.dye.y < 0.99f || fi.dye.z < 0.99f;      // a dyed scan is upholstery: its own roughness map is for the cloth it was
-            glUniform1f(U.rough, cloth ? 0.78f : -1.f); glUniform1f(U.metal, cloth ? 0.f : -1.f); glUniform1f(U.sheen, cloth ? 0.3f : 0.f); glUniform1i(U.inlay, 0); glUniform1i(U.alphaTest, 0);
+            U.rough.set(cloth ? 0.78f : -1.f); U.metal.set(cloth ? 0.f : -1.f); U.sheen.set(cloth ? 0.3f : 0.f); U.inlay.set(0); U.alphaTest.set(0);
             glBindVertexArray(p.vao);
             if (p.ibo) glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0); else glDrawArrays(GL_TRIANGLES, 0, p.count);
         }
@@ -1161,8 +1163,7 @@ void Renderer::drawDynamic(int which){
     { M4 id; glUniformMatrix4fv(U.m, 1, false, id.m); }                          // the mesh is built in world space
     for (auto& b : m_dynBuckets){
         if (b.range != which) continue;
-        applyMaterial(b.mat);
-        glUniform1i(U.alphaTest, which == 1 ? 1 : 0);
+        applyMaterial(b.mat,which == 1);
         if (b.indexed) glDrawElements(GL_TRIANGLES,b.count,GL_UNSIGNED_INT,(void*)((size_t)b.start*sizeof(uint32_t)));
         else glDrawArrays(GL_TRIANGLES,b.start,b.count);
     }
@@ -1305,7 +1306,7 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
         drawStatic(1,cameraFrustum); drawDynamic(2); drawDynamic(3);
         // Imported glass blends by opacity, not by the last additive sprite's state.
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-        glUniform1i(U.additive,0);
+        U.additive.set(0);
         drawFurniture(1,cameraFrustum,furnitureVisible);
     }
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);

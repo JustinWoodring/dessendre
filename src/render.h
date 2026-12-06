@@ -109,13 +109,43 @@ private:
     } m_shadowCache[4];
     ShadowStats m_shadowStats;
     std::vector<const Light*> m_lightOrder;
-    // uniform locations
-    struct { int vp, m, wind, time, base, nm, arm, hasnm, hasarm, tint, opacity, scale, proj, mode, emis, emisColor, rough, metal, sheen, inlay, inlayColor, inlayRough, alphaTest, additive,
-             eye, shadow, shadowMask, lvp, biasC, biasS, lp, lc, ls, ln, ndyn, probes, probeTexel, nzones, za, zb, zc, zlo, zhi, env, moonDir, skyGain, fogIn, fogOut, fogInK, fogOutK, enc, specGain, probeGain, debug; } U{};
+    // Surface material uniforms persist across draws and start at zero when the program is linked.
+    struct IntUniform {
+        GLint location = -1, value = 0;
+        void set(GLint next){ if (value != next){ glUniform1i(location,next); value = next; } }
+    };
+    struct FloatUniform {
+        GLint location = -1;
+        GLfloat value = 0.f;
+        void set(GLfloat next){ if (value != next){ glUniform1f(location,next); value = next; } }
+    };
+    struct Vec3Uniform {
+        GLint location = -1;
+        V3 value{};
+        void set(V3 next){
+            if (value.x != next.x || value.y != next.y || value.z != next.z){
+                glUniform3f(location,next.x,next.y,next.z);
+                value = next;
+            }
+        }
+    };
+    struct {
+        int vp, m, time, base, nm, arm, eye, shadow, shadowMask, lvp, biasC, biasS, lp, lc, ls, ln, ndyn,
+            probes, probeTexel, nzones, za, zb, zc, zlo, zhi, env, moonDir, skyGain, fogIn, fogOut, fogInK,
+            fogOutK, enc, specGain, probeGain, debug;
+        IntUniform hasnm, hasarm, proj, mode, inlay, alphaTest, additive;
+        FloatUniform wind, opacity, scale, emis, rough, metal, sheen, inlayRough;
+        Vec3Uniform tint, emisColor, inlayColor;
+    } U{};
     GLint uDetailFade = -1;
     struct { int strength, view; } UR{};
     struct { int scene, depth, mask, res, proj, planes, enc; } UTrace{};
-    struct { int active, grass, rock, grassNormal, rockNormal, grassTint, rockTint, aurora; } UT{};
+    struct {
+        IntUniform active;
+        int grass, rock, grassNormal, rockNormal;
+        Vec3Uniform grassTint, rockTint;
+        int aurora;
+    } UT{};
     int uploadLights(const Frustum& frustum);
     struct { int lvp, m; } UD{};
     struct { int d, res, l, lc, gain; } UShaft{};
@@ -127,7 +157,7 @@ private:
     GLuint texFor(const CpuTex& t, const std::string& key, bool srgb);
     void resizeReflections();
     GLuint flat(GLuint& slot, float r, float g, float b, float a = 1.f);
-    void applyMaterial(int mat);
+    void applyMaterial(int mat, bool alphaTest);
     void drawStatic(int pass, const Frustum& frustum, bool reflections = false); // 0 opaque, 1 glass, 2 sky
     void drawDetails(const Frustum& frustum, V3 eye);
     void drawDetailShadows(const Frustum& frustum);
