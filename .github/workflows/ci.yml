@@ -51,13 +51,13 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           export DESSENDRE_CHROMIUM=/usr/bin/google-chrome
           bash tools/test_browser.sh
-      - name: Scaffold, bake, build, and audit the Parlour
+      - name: Bake, build, and audit the published Parlour
         shell: bash
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          tools/new_world.sh "$RUNNER_TEMP/parlour"
-          tools/lint.sh "$RUNNER_TEMP/parlour"
-          tools/export.sh "$RUNNER_TEMP/parlour" "$RUNNER_TEMP/_site"
+          tools/build.sh template --bake
+          tools/lint.sh template
+          tools/export.sh template "$RUNNER_TEMP/_site"
       - uses: actions/upload-artifact@v7
         with:
           name: parlour-site
