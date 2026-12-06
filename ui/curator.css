@@ -2,7 +2,7 @@
 
 /* ---------- subtitles: name, line ---------- */
 #subtitle{position:fixed;left:50%;bottom:calc(9% + 58px);z-index:21;width:min(800px,86vw);margin:0;
-  padding:18px 60px 20px;text-align:center;pointer-events:none;opacity:0;transform:translate(-50%,8px);
+  padding:18px clamp(20px,6vw,60px) 20px;text-align:center;pointer-events:none;opacity:0;transform:translate(-50%,8px);
   transition:opacity .3s ease,transform .3s ease;cursor:default;
   background:linear-gradient(90deg,transparent,rgba(13,10,20,.82) 9%,rgba(13,10,20,.82) 91%,transparent);}
 #subtitle.show{opacity:1;transform:translate(-50%,0);}
@@ -24,6 +24,7 @@
 #subtitle.more{pointer-events:auto;cursor:pointer;}
 #subtitle.more .sub-more{display:block;}
 #subtitle.more:hover .sub-more{color:var(--gold);}
+@media(max-width:480px){#subtitle .sub-text{font-size:20px;}}
 
 /* ---------- the ask panel: transcript, three questions, the input line ---------- */
 #chat{position:fixed;left:50%;bottom:5.5%;z-index:22;width:min(720px,92vw);max-height:76vh;margin:0;

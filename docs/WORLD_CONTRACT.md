@@ -181,6 +181,7 @@ audio:
 - **Controls.** Click to take the view · `W A S D`/arrows walk (`Shift` run) · `E`/`Space`/click use what is
   faced, or rise from a seat · `C` the guide · `T` voice · `M` lo-fi music · `L` lite mode · `1–9` open an entry ·
   `Esc` close, or rise. A world adds keys only through `onSeatKey`.
+  On entry the browser HUD briefly describes mouse and keyboard movement, or the touch controls.
 - **Interactables.** The box the ray reaches first within 2.8 m wins; among boxes at the same distance, the
   one whose centre lies nearest the ray. A box the eye is inside still counts.
 - **Colliders.** The visitor is a 0.3 m disc; a move is refused if the disc would enter a box. Props add

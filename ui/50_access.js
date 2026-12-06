@@ -13,7 +13,8 @@
   const bar = el('nav', { class: 'visit-controls', 'aria-label': 'Visit controls', hidden: '' }, action,
     rooms, guide, notebook, back);
   const stick = el('div', { class: 'visit-stick', 'aria-hidden': 'true', hidden: '' }, el('span'));
-  hud.after(bar, stick);
+  const arrivalHint = el('p', { class: 'visit-arrival-hint', role: 'status' });
+  hud.after(bar, stick, arrivalHint);
   canvas.tabIndex = -1;
   canvas.setAttribute('aria-label', '3D view');
   const panel = el('dialog', { id: 'visit-rooms', class: 'visit-room-index', 'aria-labelledby': 'visit-room-title' });
@@ -40,6 +41,11 @@
     if (!touch && !isLocked()) canvas.requestPointerLock?.()?.catch(() => {});
   }
   const controlFocus = () => !!document.activeElement?.closest('button, a, input, textarea, select, [contenteditable]');
+  const describeControls = () => {
+    arrivalHint.textContent = touch
+      ? 'Drag the view to look around. Drag the movement pad to walk.'
+      : 'Click the scene to look with the mouse. Walk with WASD or the arrow keys.';
+  };
   function sync(){
     bar.hidden = !started || overlay || !touch;
     stick.hidden = bar.hidden || seated;
@@ -119,8 +125,13 @@
   JB.controlHasFocus = controlFocus;
   JB.touchCancel = cancelTouch;
   JB.accessState = (nextStarted, nextOverlay, nextSeated) => {
+    if (nextStarted && !started){
+      describeControls();
+      setTimeout(() => { arrivalHint.textContent = ''; }, 10_000);
+    }
     const takingView = nextStarted && !nextOverlay && (!started || overlay);
     if (nextOverlay && !overlay){
+      arrivalHint.textContent = '';
       restorePointer = isLocked();
       if (restorePointer) document.exitPointerLock();
     }
@@ -144,7 +155,11 @@
     sync();
   };
   motion.addEventListener('change', () => { if (A.state.ready) ccall('visit_reduced_motion', null, ['number'], [+motion.matches]); });
-  coarse.addEventListener('change', () => { touch = coarse.matches; reset(); sync(); });
+  coarse.addEventListener('change', () => {
+    touch = coarse.matches;
+    if (arrivalHint.textContent) describeControls();
+    reset(); sync();
+  });
   document.addEventListener('pointerlockchange', () => { reset(); sync(); });
   window.addEventListener('blur', reset);
   document.addEventListener('visibilitychange', reset);
@@ -167,7 +182,11 @@
   });
   canvas.addEventListener('pointerdown', event => {
     if (!started || overlay || event.pointerType !== 'touch' || look) return;
-    touch = true; sync();
+    if (!touch){
+      touch = true;
+      if (arrivalHint.textContent) describeControls();
+      sync();
+    }
     look = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture(look.id);
   });

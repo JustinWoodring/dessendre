@@ -5,6 +5,9 @@
 .visit-controls :focus-visible,.visit-room-index :focus-visible{outline:2px solid #efd595;outline-offset:3px}
 .visit-stick{position:fixed;z-index:5;left:max(12px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:88px;height:88px;display:grid;place-items:center;touch-action:none;user-select:none;border:1px solid #baa47c;border-radius:50%;background:#221a2abf}
 .visit-stick span{width:32px;height:32px;border-radius:50%;background:#d7bc89;pointer-events:none}
+.visit-arrival-hint{position:fixed;z-index:11;top:max(62px,calc(env(safe-area-inset-top) + 48px));left:50%;transform:translateX(-50%);width:max-content;max-width:min(37rem,calc(100% - 28px));box-sizing:border-box;margin:0;pointer-events:none;text-align:center;font:14px/1.45 system-ui,sans-serif}
+.visit-arrival-hint:not(:empty){padding:10px 15px;color:#f5e8cb;background:#20182be8;border:1px solid #aa8c61;border-radius:4px}
+@media(max-width:620px){.visit-arrival-hint{top:max(89px,calc(env(safe-area-inset-top) + 72px))}}
 #canvas{touch-action:none}
 #canvas:focus:not(:focus-visible){outline:none}
 .visit-room-index{max-width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;overflow:auto;background:#20182b;color:#f5e8cb;border:1px solid #aa8c61;font:16px/1.45 system-ui,sans-serif}
