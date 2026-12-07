@@ -517,7 +517,7 @@ A.start = () => {
   }
   A.util.ccall('start_game');
   requestAnimationFrame(() => requestAnimationFrame(async () => {
-    window.dispatchEvent(new Event('atelier:entered'));
+    window.dispatchEvent(new Event('dessendre:entered'));
     if (!interiorReady && !await A.loadInterior()) JBridge.toast('The house did not load. Open Rooms & settings to retry.');
   }));
 };

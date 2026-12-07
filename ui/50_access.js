@@ -97,7 +97,7 @@
       changingRoom = false;
     };
   }
-  window.addEventListener('atelier:entered', async () => {
+  window.addEventListener('dessendre:entered', async () => {
     const id = new URLSearchParams(location.search).get('exhibit');
     if (!id || !Object.hasOwn(nav?.exhibits || {}, id)) return;
     const pose = nav.exhibits[id];
