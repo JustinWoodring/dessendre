@@ -93,10 +93,10 @@ A.util.storage = {
   set(k, v){ try { localStorage.setItem(WORLD.id + '.' + k, JSON.stringify(v)); } catch (e) {} }
 };
 // iPadOS can send a Mac desktop user agent; Macs do not have a multi-touch screen.
-const mobileVoiceDefaultOff = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+const mobile = A.state.mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
   || navigator.userAgentData?.platform === 'Android'
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-A.state.voice = A.util.storage.get('voice', !mobileVoiceDefaultOff && WORLD.voice.enabledByDefault === true);
+A.state.voice = A.util.storage.get('voice', !mobile && WORLD.voice.enabledByDefault === true);
 A.state.music = A.util.storage.get('music', WORLD.audio.lofiByDefault === true);
 
 /* One browser-local LFM3-Omni session handles speech and answers. */
@@ -122,14 +122,22 @@ const Voice = A.Voice = {
     }
     if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
   },
-  wake(){
-    if (this.state === 'sleep') this._loading = this.load();
+  /* The model is a big download, so it starts only when the visit has asked for it: voice turned on
+     (a toggle is the ask), a question for the familiar, or a spoken line on a machine that can take
+     it. A phone never wakes on its own — not at boot, not for a greeting, not when the conversation
+     opens — because the weights would be killed there before the ask is even deliberate. */
+  wake(force){
+    if (this.state !== 'sleep') return this._loading;
+    if (!force && (!Speech.enabled || A.state.mobile)) return undefined;
+    this._loading = this.load();
     return this._loading;
   },
   async load(){
     this.set('loading', 'waking…');
     try {
       if (!navigator.gpu) throw new Error('no WebGPU in this browser');
+      // The weights are about 1.6 GB; browsers that report their memory spare us a crash there.
+      if (navigator.deviceMemory && navigator.deviceMemory < 4) throw new Error('this device does not have the memory for the voice model');
       const { Lfm3OmniForConditionalGeneration: Omni } = await loadVoiceModule();
       const check = await Omni.checkAvailability(WORLD.voice.model);
       if (!check?.ok) throw new Error(check?.reason || 'this GPU cannot run the model');
@@ -201,7 +209,8 @@ const Speech = A.Speech = {
     const s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
     if (!this.enabled || !s){ if (opts.onEnd) setTimeout(opts.onEnd, 0); return; }
     if (!this.ready()){                       // not awake yet: the line is remembered, and spoken once the voice arrives
-      if (Voice.state === 'loading') this._pending = { text: s, t: Date.now() };
+      if (Voice.state === 'sleep' && !A.state.mobile) Voice.wake(true);   // a machine that wants the voice wakes it here; phones wake only by an explicit ask
+      if (Voice.state !== 'ready') this._pending = { text: s, t: Date.now() };   // a phone's line is spoken if the model is woken later
       if (opts.onEnd) setTimeout(opts.onEnd, 0); return;
     }
     const token = ++this._token, parts = this.chunk(s), abort = new AbortController();
@@ -463,7 +472,9 @@ window.JBridge = {
   voiceToggle(){
     A.state.voice = Speech.toggle();
     A.util.storage.set('voice', A.state.voice);
-    if (A.state.started && Speech.enabled){ Voice.unlockAudio(); Voice.wake(); }
+    // Turning the voice on is itself the ask, on a phone too: the download starts here, with the
+    // status line to show it and the switch to undo it.
+    if (A.state.started && Speech.enabled){ Voice.unlockAudio(); Voice.wake(true); }
     voiceStatus(); syncToggles(); return A.state.voice;
   },
   lofi(){ return getLofi(); },
@@ -498,7 +509,12 @@ A.start = () => {
   if (menu) menu.style.display = 'none';
   A.state.started = true;
   if (A.state.music) getLofi()?.start();
-  if (Speech.enabled){ Voice.unlockAudio(); Voice.wake(); }
+  if (Speech.enabled){
+    Voice.unlockAudio();
+    // A phone that once turned the voice on still boots without the model's download; it wakes at
+    // the first spoken line (Speech.speak), where the visit can survive without the memory.
+    if (!A.state.mobile) Voice.wake(true);
+  }
   A.util.ccall('start_game');
   requestAnimationFrame(() => requestAnimationFrame(async () => {
     window.dispatchEvent(new Event('atelier:entered'));

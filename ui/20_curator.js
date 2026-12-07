@@ -179,7 +179,7 @@ function renderChip(){
                      : s === 'offline' ? 'offline — the clerk answers' : 'asleep');
 }
 A.Voice.onChanged(renderChip);
-JB.conjure = () => A.Voice.wake();
+JB.conjure = () => A.Voice.wake();   // gated: without the voice on, or on a phone, the conversation opens and the model stays asleep
 
 /* A new question supplants the last, even while the familiar is loading. */
 JB.askLLM = async (sys, usr, history) => {
@@ -187,7 +187,7 @@ JB.askLLM = async (sys, usr, history) => {
   const abort = question = new AbortController();
   let timer;
   try {
-    await A.Voice.wake();
+    await A.Voice.wake(true);   // an explicit question is the ask; the clerk answers when it cannot wake
     if (abort.signal.aborted || A.Voice.state !== 'ready') return null;
     timer = setTimeout(() => abort.abort(), 40000);
     const messages = [{ role: 'system', content: sys }, ...history, { role: 'user', content: usr }];
