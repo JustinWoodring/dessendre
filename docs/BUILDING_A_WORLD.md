@@ -195,7 +195,45 @@ __dessendre.lite(true)
 Re-bake whenever the geometry, the furniture or the rig change. Publish the entire `.build/web/` tree
 as one static release.
 
-## 9. The page
+## 9. Building for phones
+
+A phone jetsams a page's renderer process at a fixed per-process footprint cap — the tab reloads,
+dies again, and the visitor sees a crash loop. The cap sits well below the device's free memory, so
+a world that runs on a desktop can still die on a phone. Dessendre holds the boot inside the budget;
+keep these rules and check your work:
+
+- **The boot pack is what a phone holds at once.** `loading.campModels` streams furniture the house
+  needs later, and `loading.deferred` globs route any other asset into the streamed house pack. 
+  Everything else boots.
+- **Anything read at startup boots with the world.** A manifest parsed in `init` or at material
+  registration belongs in the boot pack — the deferred globs match by name, and a manifest caught by
+  `assets/art/*` is a blank exhibit panel hours later. Defer by extension (`assets/art/*.jpg`) when a
+  directory mixes images with manifests.
+- **Geometry gated on its material appears when the pack lands.** A framed document or portrait built
+  only while `matHasTex` is true does not exist until its texture arrives; the runtime retries the
+  deferred textures and rebuilds the static mesh then. Anything the landing card renders — the camp's
+  ground, bark, and sky — must boot, or the visitor stares at untextured scenery.
+- **The overlays read the pack afterwards.** Pack files outside `assets/models/` and `assets/tex/`
+  stay in the page's filesystem for exhibits and journals; the engine unlinks only what it uploads.
+- **Phones decode into a 1024px cap** (`DESSENDRE_TEXTURE_CAP` overrides), and the renderer frees each
+  decoded map as soon as the GPU holds it — decoded textures stop counting against the budget right
+  after boot.
+
+Check the boot before you publish:
+
+```bash
+tools/lint.sh .                  # the mobile profile runs after the spatial audit
+tools/lint_mobile.py . --live    # also boots the built world in a phone-sized browser
+```
+
+The static lint mirrors the pack routing, reads each boot image's dimensions, applies the mobile cap,
+and fails when the projection — wasm memory, the loader's working copies of the pack, the decoded
+textures — crosses the budget. It also fails when a `deferred` glob matched nothing, and warns when
+the boot pack is big enough that a phone download may not finish. SwiftShader renders on the CPU, so
+the live boot exercises the startup path; only a real phone proves the GPU and jetsam budgets — test
+there before you ship.
+
+## 10. The page
 
 Change `src/shell.html`'s menu copy and brand; the fonts and the look are the engine's CSS unless you
 override it in the template's `<style>`. [`world.yaml`](WORLD_CONTRACT.md#worldyaml) carries the guide's
