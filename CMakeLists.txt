@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(dessendre LANGUAGES CXX)
+project(dessendre VERSION 0.1.1 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)

@@ -32,3 +32,9 @@ From the engine checkout, choose the check that exercises your change:
 ## Open a pull request
 
 Keep it focused. Explain the behavior change and list what you checked; include before/after screenshots for changes that are easier to see than describe. If a change affects world authors, update the [world contract](docs/WORLD_CONTRACT.md), the relevant [guide](docs/BUILDING_A_WORLD.md), or the [template](template/) as needed. Leave generated `.build/` files out of the pull request. For third-party code or assets, document the source and verify the redistribution terms before adding them. Original engine contributions are under the [MIT License](LICENSE).
+
+## Cut a release
+
+Bump `project(dessendre VERSION …)` in `CMakeLists.txt`, tag the release commit `vX.Y.Z` to match,
+and publish the GitHub release with notes in the same style as the last one. The README's release
+badge tracks the latest tag.

@@ -2,7 +2,7 @@
 
 <img src="template/assets/art/dessendre-logo.svg" width="112" alt="Dessendre: a lit arched doorway above descending steps">
 
-[![Dessendre CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) · [MIT License](LICENSE)
+[![Dessendre CI](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JustinWoodring/dessendre/actions/workflows/ci.yml) · [![Release](https://img.shields.io/github/v/release/JustinWoodring/dessendre)](https://github.com/JustinWoodring/dessendre/releases) · [MIT License](LICENSE)
 
 **A C++26 engine for walkable 3D worlds on the web.** Dessendre gives you the tools of a game engine: WebGL2 rendering, baked lighting, first-person controls, collision, and interactions. Use them to build a game, an exhibition, or a website people can explore as a place.
 
