@@ -111,11 +111,12 @@ void matReleaseCpu(){
     for (auto& t : g_tex){ t.albedo.px.clear(); t.albedo.px.shrink_to_fit(); t.normal.px.clear(); t.normal.px.shrink_to_fit(); t.arm.px.clear(); t.arm.px.shrink_to_fit(); }
 }
 
-// retries the file textures that were absent at boot (a page that deferred them into its house pack);
-// true when every registered albedo is now on the CPU
-bool matLoadPending(const char* assetRoot){
+// retries the registered file textures that were absent at boot (a page that deferred them into its
+// house pack); returns how many materials gained textures
+int matLoadPending(const char* assetRoot){
     std::string root = assetRoot; if (root.empty() || root.back() != '/') root += '/';
-    bool all_loaded = true;
+    int loaded = 0;
+    std::string never;
     for (size_t i = 0; i < g_defs.size(); i++){
         MatDef& d = g_defs[i];
         if (d.textureSource >= 0 || d.albedoFile.empty() || d.synth.albedo) continue;
@@ -123,15 +124,17 @@ bool matLoadPending(const char* assetRoot){
         if (t.albedo.w) continue;                       // already loaded (its pixels may already be freed)
         std::string err;
         if (!loadCpu(t.albedo, root + d.albedoFile, d.proj != PR_UV && d.mode != MM_UNLIT, err)){
-            if (!d.optional) all_loaded = false;
+            if (!d.optional) never += err;
             continue;
         }
         if (!d.normalFile.empty() && loadCpu(t.normal, root + d.normalFile, true, err)) t.hasN = true;
         if (!d.armFile.empty() && loadCpu(t.arm, root + d.armFile, true, err)) t.hasA = true;
         t.source = d.albedoFile;
         applyInlay(d, t);
+        loaded++;
     }
-    return all_loaded;
+    if (!never.empty()) printf("materials: the house pack never delivered %s\n", never.c_str());
+    return loaded;
 }
 
 void matAlbedo(int id, V3 p, V3 n, float u, float v, float* rgb){

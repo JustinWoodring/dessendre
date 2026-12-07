@@ -20,8 +20,11 @@ Optional `world.yaml` `loading.entry` waits for Enter before requesting the load
 keeps listed model directories in the boot pack and streams the rest; `direct` serves matched
 assets only when the UI requests them; `deferred` globs route matched assets into the house pack
 instead of the boot pack — the world loads without them, and `load_deferred_models` (called by the
-page when the house pack lands) uploads them. Materials whose files are deferred draw only once
-their pack arrives, so keep anything visible before entering indoors out of `deferred`. Keep
+page when the house pack lands) uploads them and rebuilds the static mesh, so geometry the world
+gates on the material existing (framed documents, portraits) appears then. Pack files outside
+`assets/models/` and `assets/tex/` stay in the page's filesystem for the overlays to read. Materials
+whose files are deferred draw only once their pack arrives, so keep anything visible before
+entering indoors out of `deferred`. Keep
 anything read at native startup in the boot pack.
 
 Flags worth knowing: `-sINITIAL_MEMORY=256MB` (a world with many large textures may want more),

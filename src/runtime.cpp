@@ -964,16 +964,27 @@ EMSCRIPTEN_KEEPALIVE int load_deferred_models(){
         }
         g_models[i] = std::move(candidate);
     }
+    // the house pack can also carry textures that were absent at boot (deferred packing). The world
+    // builds framed documents, portraits and paintings only once their material exists, so when any
+    // arrive the static mesh is rebuilt before the furniture is placed.
+    const int loaded = matLoadPending("/assets/");
+    if (loaded > 0){
+        R.warmTextures();
+        matReleaseCpu();
+        if (g_housePending && W.buildStatic){
+            MeshBuilder house;
+            W.buildStatic(house);
+            if (W.prepareActors) W.prepareActors(house);
+            R.setStatic(house);
+            house.v.clear(); house.v.shrink_to_fit();
+            g_staticColliders = W.cols.size();
+        }
+    }
     if (g_housePending){
         placeFurniture();
         g_housePending = false;
         g_deferredModels.clear();
     }
-    // the house pack can also carry textures that were absent at boot (deferred packing)
-    const bool textures_loaded = matLoadPending("/assets/");
-    R.warmTextures();
-    matReleaseCpu();
-    if (!textures_loaded) printf("dessendre: the house pack is missing deferred textures\n");
     return 1;
 }
 EMSCRIPTEN_KEEPALIVE void start_game(){

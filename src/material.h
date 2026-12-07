@@ -72,8 +72,9 @@ bool matLoadAll(const char* assetRoot);
 void matReleaseCpu();
 // the mobile profile: cap the longest side of every loaded map (0 = uncapped). Set before matLoadAll.
 void matSetDecodeCap(int max_dim);
-// retries registered file textures that were absent at boot (deferred packing); true when none are missing
-bool matLoadPending(const char* assetRoot);
+// retries registered file textures that were absent at boot (deferred packing); returns how many
+// materials gained textures
+int matLoadPending(const char* assetRoot);
 // CPU albedo in linear 0..1 for the baker: the projection, the tint and the inlay applied
 void matAlbedo(int id, V3 p, V3 n, float u, float v, float* rgb);
 void matRoughMetal(int id, V3 p, V3 n, float u, float v, float& rough, float& metal);

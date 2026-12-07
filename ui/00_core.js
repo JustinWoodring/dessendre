@@ -49,7 +49,10 @@ A.loadInterior = () => {
       }
       interiorReady = !!A.util.ccall('load_deferred_models', 'number');
     } finally {
-      for (const [path] of bundle.interior) if (fs.analyzePath(path).exists) fs.unlink(path);
+      // the engine consumed the model geometry and the material maps, but the overlays (exhibits,
+      // journals) may still read the other pack files from the page's filesystem
+      for (const [path] of bundle.interior)
+        if (fs.analyzePath(path).exists && (path.startsWith('/assets/models/') || path.startsWith('/assets/tex/'))) fs.unlink(path);
     }
     return interiorReady;
   })().catch(error => { console.warn(error); return false; }).finally(() => { interiorLoad = null; });
