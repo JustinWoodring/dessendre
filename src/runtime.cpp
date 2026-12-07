@@ -34,7 +34,6 @@ static bool houseAssetsPending(){ return g_housePending; }
 static MeshBuilder g_dyn;
 static Grade g_grade, g_gradeHi;
 static ProbeAtlas g_atlas;
-static bool g_cpuReleased = false;
 static int g_dynVerts = 0;                 // the last frame's dynamic mesh, for debug_info
 
 struct Player {
@@ -927,7 +926,6 @@ static void frame(){
     if (W.buildDynamic) W.buildDynamic(g_dyn, t, P.yaw, st, r);
     r.total = (int)g_dyn.v.size(); g_dynVerts = r.total;
     R.draw(cam, g_dyn, r, t, g_grade);
-    if (!g_cpuReleased && g_started){ matReleaseCpu(); g_cpuReleased = true; }
     if (g_arrival_line && now >= g_greetAt && g_overlay == OV_NONE){
         say(g_arrival_line, true);
         g_arrival_line = nullptr;
@@ -971,6 +969,11 @@ EMSCRIPTEN_KEEPALIVE int load_deferred_models(){
         g_housePending = false;
         g_deferredModels.clear();
     }
+    // the house pack can also carry textures that were absent at boot (deferred packing)
+    const bool textures_loaded = matLoadPending("/assets/");
+    R.warmTextures();
+    matReleaseCpu();
+    if (!textures_loaded) printf("dessendre: the house pack is missing deferred textures\n");
     return 1;
 }
 EMSCRIPTEN_KEEPALIVE void start_game(){
@@ -1107,6 +1110,12 @@ int main(){
     std::string env = W.envHdr && *W.envHdr ? std::string("/assets/") + W.envHdr : std::string();
     if (!R.init(env.empty() ? nullptr : env.c_str())){ jb_world_unavailable("The renderer could not start."); return 1; }
     setenv("DESSENDRE_CONTENT", "/content", 1);
+    // the page's bundle flags a boot pack that deferred files into its house pack (pack_web.py)
+    if (EM_ASM_INT({ return (typeof window.DessendreBundle === 'object' && !!window.DessendreBundle.deferredAssets) ? 1 : 0; }))
+        setenv("DESSENDRE_DEFERRED_ASSETS", "1", 1);
+    // phones decode into a smaller cap; DESSENDRE_TEXTURE_CAP overrides (a lint hook)
+    if (const char* cap = std::getenv("DESSENDRE_TEXTURE_CAP"); cap && *cap) matSetDecodeCap(std::atoi(cap));
+    else if (jb_touch_controls()) matSetDecodeCap(1024);
     if (!W.init || !W.init("/assets/")){ jb_world_unavailable("The world could not load."); return 1; }
     matLoadAll("/assets/");
     buildDocs();
@@ -1120,6 +1129,7 @@ int main(){
     if (W.prepareActors) W.prepareActors(house);
     R.setStatic(house);
     R.warmTextures();
+    matReleaseCpu();                           // the web never bakes; the GPU holds the pixels from here
     house.v.clear(); house.v.shrink_to_fit();                       // the batches hold their own copies
     if (W.buildDetails){
         std::vector<DetailGroup> details;

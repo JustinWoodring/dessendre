@@ -66,9 +66,14 @@ void matSetTint(int id, V3 tint);
 MatTex& matTex(int id);
 bool matHasTex(int id);
 // loads every registered texture under assetRoot ("/assets/" in the browser, "assets/" for a native tool).
-// Missing non-optional files are printed and reported in the return value.
+// Missing non-optional files are printed and reported in the return value — unless the page declared
+// deferred packing (DESSENDRE_DEFERRED_ASSETS), in which case they wait for matLoadPending.
 bool matLoadAll(const char* assetRoot);
 void matReleaseCpu();
+// the mobile profile: cap the longest side of every loaded map (0 = uncapped). Set before matLoadAll.
+void matSetDecodeCap(int max_dim);
+// retries registered file textures that were absent at boot (deferred packing); true when none are missing
+bool matLoadPending(const char* assetRoot);
 // CPU albedo in linear 0..1 for the baker: the projection, the tint and the inlay applied
 void matAlbedo(int id, V3 p, V3 n, float u, float v, float* rgb);
 void matRoughMetal(int id, V3 p, V3 n, float u, float v, float& rough, float& metal);

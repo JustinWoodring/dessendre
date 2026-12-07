@@ -178,6 +178,10 @@ audio:
   hearth's pops are; `default` is the bed for a zone without one.
 - `audio.steps`: optional recordings, by surface key. Use `clips`, `lowpass` (Hz), `gain`, and optionally
   `bank` to reuse another surface’s samples. Geometry, collision, lights and actions remain in C++.
+- `loading` controls packaging: `entry` (wait for Enter before the loader requests the engine),
+  `campModels` (model directories that must be in the boot pack; the rest stream in the house pack),
+  `direct` (globs served as individual URLs), and `deferred` (globs packed into the house pack rather
+  than booting; their materials draw once the house pack lands). See [Tools](TOOLS.md#toolsbuildsh-world-dir---bake).
 
 ## Conventions the runtime keeps
 

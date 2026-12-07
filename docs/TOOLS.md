@@ -18,7 +18,11 @@ Publish `.build/web/` as a tree. The shell carries the UI and manifest; `index.j
 and `index.data` carry the loader, runtime and boot filesystem. The URLs include a content version.
 Optional `world.yaml` `loading.entry` waits for Enter before requesting the loader; `campModels`
 keeps listed model directories in the boot pack and streams the rest; `direct` serves matched
-assets only when the UI requests them. Keep anything read at native startup in the boot pack.
+assets only when the UI requests them; `deferred` globs route matched assets into the house pack
+instead of the boot pack — the world loads without them, and `load_deferred_models` (called by the
+page when the house pack lands) uploads them. Materials whose files are deferred draw only once
+their pack arrives, so keep anything visible before entering indoors out of `deferred`. Keep
+anything read at native startup in the boot pack.
 
 Flags worth knowing: `-sINITIAL_MEMORY=256MB` (a world with many large textures may want more),
 `-sALLOW_MEMORY_GROWTH=1`, `-sSTACK_SIZE=5242880` (the native tools and the bake recurse deeply).
@@ -62,6 +66,23 @@ prop near it is a static seat — a log by the fire, a bench the world built —
 `--plan` also writes one top-down drawing per zone into `.build/lint/<zone key>.svg`: the colliders in grey,
 what **E** can reach outlined in orange, every prop as a turned box with an arrow for its front, every seat
 as a dot looking along a dashed line. Open them in a browser; misplacements are obvious at a glance.
+
+## `tools/lint_mobile.py <world-dir> [--live] [--budget-mb N]`
+
+The mobile profile. Phones jetsam a page's renderer at a fixed per-process footprint cap, and the
+page then crash-loops; this check estimates that footprint from the packed world before a phone
+loads it. The static audit mirrors `pack_web.py`'s routing, reads each boot image's pixel
+dimensions, applies the runtime's mobile texture cap (1024 px on touch devices,
+`DESSENDRE_TEXTURE_CAP` to override), and fails when the projection — wasm initial memory, the
+loader's two working copies of the boot pack, decoded textures, and a decode transient — crosses
+the budget. It also fails when a `deferred` glob matched nothing, and warns when the boot pack is
+big enough that a phone download may not finish. `lint.sh` runs it after the spatial audit.
+
+`--live` additionally boots the built site in a phone-sized browser (iPhone viewport, DPR 3,
+touch) — point `DESSENDRE_CHROMIUM` at Chrome, or let it find one — taps Enter, and reports the
+engine's own `__dessendre.info()`. A renderer death under emulation fails the check. SwiftShader
+renders on the CPU, so the live boot exercises the startup path; only a real phone proves the GPU
+and jetsam budgets.
 
 ## `tools/new_world.sh <dir> [id]`
 

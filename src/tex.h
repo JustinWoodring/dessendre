@@ -208,3 +208,24 @@ inline void texLeaf(float u, float v, float* o){
     o[0] = 0.55f; o[1] = 0.40f; o[2] = 0.16f; o[3] = tclamp01(a);
 }
 inline void texWhite(float u, float v, float* o){ o[0] = o[1] = o[2] = 1.f; o[3] = 1.f; }
+
+// one box-filter halving pass: 2×2 blocks averaged; an odd trailing row or column samples its nearest kept texel
+inline void texHalve(CpuTex& t){
+    if (t.w < 2 && t.h < 2) return;
+    CpuTex out; out.wrap = t.wrap; out.make(std::max(1, t.w / 2), std::max(1, t.h / 2), t.wrap);
+    for (int y = 0; y < out.h; y++)
+        for (int x = 0; x < out.w; x++){
+            const int x0 = std::min(2*x, t.w - 1), x1 = std::min(2*x + 1, t.w - 1);
+            const int y0 = std::min(2*y, t.h - 1), y1 = std::min(2*y + 1, t.h - 1);
+            for (int c = 0; c < 4; c++){
+                const float sum = t.px[((size_t)y0*t.w + x0)*4 + c] + t.px[((size_t)y0*t.w + x1)*4 + c]
+                                + t.px[((size_t)y1*t.w + x0)*4 + c] + t.px[((size_t)y1*t.w + x1)*4 + c];
+                out.px[((size_t)y*out.w + x)*4 + c] = (uint8_t)(sum*0.25f + 0.5f);
+            }
+        }
+    t = std::move(out);
+}
+// the mobile profile: halve until the longest side fits max_dim (0 or negative: uncapped)
+inline void texShrinkTo(CpuTex& t, int max_dim){
+    while (max_dim > 0 && (t.w > 1 || t.h > 1) && std::max(t.w, t.h) > max_dim) texHalve(t);
+}

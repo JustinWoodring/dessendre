@@ -13,3 +13,11 @@ mkdir -p .build
   "$HERE/tools/lint/lint.cpp" "$HERE/src/material.cpp" "$HERE/src/content.cpp" \
   "$HERE/src/persona.cpp" "$HERE/src/browser.cpp" src/*.cpp
 .build/dessendre-lint "$WORLD" "$@"
+
+# the mobile profile: does the boot fit a phone's per-process memory budget? --live also boots the
+# built world in a phone-sized browser when DESSENDRE_CHROMIUM points at one.
+mobile_args=("$WORLD" --build "$WORLD/.build/web")
+if [[ -n "${DESSENDRE_CHROMIUM:-}" ]]; then
+    mobile_args+=(--live)
+fi
+python3 "$HERE/tools/lint_mobile.py" "${mobile_args[@]}"

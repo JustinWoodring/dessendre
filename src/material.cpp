@@ -1,6 +1,7 @@
 // material.cpp — the registry, its textures, and the CPU sampling the light baker uses.
 #include "material.h"
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -11,6 +12,16 @@ extern "C" void nx_stbi_free(void* p){ stbi_image_free(p); }
 extern "C" unsigned char* nx_stbi_load(const char* p, int* x, int* y, int* c, int rq){ return stbi_load(p, x, y, c, rq); }
 static std::vector<MatTex> g_tex;
 static std::string g_root;
+static int g_decode_cap = 0;                     // longest side a loaded map may keep; 0 = uncapped
+
+// the page's bundle flags a boot pack that deferred files into the house pack (pack_web.py), so a
+// missing file here means "arrives with the house", not a broken world
+static bool deferredAssets(){
+    static const bool on = []{ const char* e = std::getenv("DESSENDRE_DEFERRED_ASSETS"); return e && *e == '1'; }();
+    return on;
+}
+
+void matSetDecodeCap(int max_dim){ g_decode_cap = std::max(0, max_dim); }
 
 int matRegister(const MatDef& d){ g_defs.push_back(d); return (int)g_defs.size() - 1; }
 size_t matCount(){ return g_defs.size(); }
@@ -30,13 +41,26 @@ static bool loadCpu(CpuTex& t, const std::string& path, bool wrap, std::string& 
     int w, h, c; unsigned char* px = stbi_load(path.c_str(), &w, &h, &c, 4);
     if (!px){ err += path + " "; return false; }
     t.make(w, h, wrap); std::memcpy(t.px.data(), px, (size_t)w*h*4); stbi_image_free(px);
+    if (g_decode_cap > 0) texShrinkTo(t, g_decode_cap);
     return true;
+}
+
+// the inlay goes into the arm map's alpha, in texture space, so the shader and the baker agree
+static void applyInlay(const MatDef& d, MatTex& t){
+    if (!d.inlay || !t.albedo.w) return;
+    if (!t.hasA){ t.arm.make(256, 256, true); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) t.arm.put(x, y, 1.f, std::fmax(d.rough, 0.25f), 0.f, 1.f); t.hasA = true; }
+    int aw = t.arm.w, ah = t.arm.h;
+    V3 n = d.proj == PR_XZ ? V3{0,1,0} : V3{0,0,1};
+    for (int y = 0; y < ah; y++) for (int x = 0; x < aw; x++){
+        float u = (x + 0.5f)/aw, v = (y + 0.5f)/ah; V3 q = d.proj == PR_XZ ? V3{u, 0.f, v} : V3{u, v, 0.f};
+        float c[4]; t.arm.sample(u, v, c); t.arm.put(x, y, c[0], c[1], c[2], d.inlay(q, n));
+    }
 }
 
 bool matLoadAll(const char* assetRoot){
     g_root = assetRoot; if (g_root.empty() || g_root.back() != '/') g_root += '/';
     g_tex.assign(g_defs.size(), MatTex{});
-    std::string missing, optionalMissing;
+    std::string missing, optionalMissing, deferredMissing;
     bool ok = true;
     for (size_t i = 0; i < g_defs.size(); i++){
         MatDef& d = g_defs[i]; MatTex& t = g_tex[i];
@@ -49,9 +73,15 @@ bool matLoadAll(const char* assetRoot){
             continue;
         }
         if (!d.albedoFile.empty()){
-            if (!loadCpu(t.albedo, g_root + d.albedoFile, d.proj != PR_UV && d.mode != MM_UNLIT, *err)){ if (!d.optional) ok = false; continue; }
-            if (!d.normalFile.empty() && loadCpu(t.normal, g_root + d.normalFile, true, *err)) t.hasN = true;
-            if (!d.armFile.empty() && loadCpu(t.arm, g_root + d.armFile, true, *err)) t.hasA = true;
+            std::string err;
+            if (!loadCpu(t.albedo, g_root + d.albedoFile, d.proj != PR_UV && d.mode != MM_UNLIT, err)){
+                if (d.optional) optionalMissing += err;
+                else if (deferredAssets()) deferredMissing += err;      // the house pack carries it later
+                else { missing += err; ok = false; }
+                continue;
+            }
+            if (!d.normalFile.empty() && loadCpu(t.normal, g_root + d.normalFile, true, err)) t.hasN = true;
+            if (!d.armFile.empty() && loadCpu(t.arm, g_root + d.armFile, true, err)) t.hasA = true;
             t.source = d.albedoFile;
         } else if (d.synth.albedo){
             t.albedo = makeTex(d.synth.albedo, d.synth.w, d.synth.h, d.synth.wrap);
@@ -67,26 +97,41 @@ bool matLoadAll(const char* assetRoot){
         } else if (d.mode == MM_SKY || d.mode == MM_GLASS){
             t.albedo = makeFlat(1.f, 1.f, 1.f, 1.f); t.source = "flat";
         }
-        if (!t.albedo.w && !d.optional){ ok = false; missing += "(no albedo:" + d.name + ") "; }
-        // the inlay goes into the arm map's alpha, in texture space, so the shader and the baker agree
-        if (d.inlay && t.albedo.w){
-            if (!t.hasA){ t.arm.make(256, 256, true); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) t.arm.put(x, y, 1.f, std::fmax(d.rough, 0.25f), 0.f, 1.f); t.hasA = true; }
-            int aw = t.arm.w, ah = t.arm.h;
-            V3 n = d.proj == PR_XZ ? V3{0,1,0} : V3{0,0,1};
-            for (int y = 0; y < ah; y++) for (int x = 0; x < aw; x++){
-                float u = (x + 0.5f)/aw, v = (y + 0.5f)/ah; V3 q = d.proj == PR_XZ ? V3{u, 0.f, v} : V3{u, v, 0.f};
-                float c[4]; t.arm.sample(u, v, c); t.arm.put(x, y, c[0], c[1], c[2], d.inlay(q, n));
-            }
-        }
+        if (!t.albedo.w && !d.optional && !deferredAssets()){ ok = false; missing += "(no albedo:" + d.name + ") "; }
+        applyInlay(d, t);
     }
     if (!missing.empty()) printf("materials: missing %s\n", missing.c_str());
     if (!optionalMissing.empty()) printf("materials: optional, absent %s\n", optionalMissing.c_str());
+    if (!deferredMissing.empty()) printf("materials: deferred to the house pack, absent at boot %s\n", deferredMissing.c_str());
     return ok;
 }
 
 // the CPU copies are for the baker; once everything is on the GPU they are let go
 void matReleaseCpu(){
     for (auto& t : g_tex){ t.albedo.px.clear(); t.albedo.px.shrink_to_fit(); t.normal.px.clear(); t.normal.px.shrink_to_fit(); t.arm.px.clear(); t.arm.px.shrink_to_fit(); }
+}
+
+// retries the file textures that were absent at boot (a page that deferred them into its house pack);
+// true when every registered albedo is now on the CPU
+bool matLoadPending(const char* assetRoot){
+    std::string root = assetRoot; if (root.empty() || root.back() != '/') root += '/';
+    bool all_loaded = true;
+    for (size_t i = 0; i < g_defs.size(); i++){
+        MatDef& d = g_defs[i];
+        if (d.textureSource >= 0 || d.albedoFile.empty() || d.synth.albedo) continue;
+        MatTex& t = g_tex[i];
+        if (t.albedo.w) continue;                       // already loaded (its pixels may already be freed)
+        std::string err;
+        if (!loadCpu(t.albedo, root + d.albedoFile, d.proj != PR_UV && d.mode != MM_UNLIT, err)){
+            if (!d.optional) all_loaded = false;
+            continue;
+        }
+        if (!d.normalFile.empty() && loadCpu(t.normal, root + d.normalFile, true, err)) t.hasN = true;
+        if (!d.armFile.empty() && loadCpu(t.arm, root + d.armFile, true, err)) t.hasA = true;
+        t.source = d.albedoFile;
+        applyInlay(d, t);
+    }
+    return all_loaded;
 }
 
 void matAlbedo(int id, V3 p, V3 n, float u, float v, float* rgb){

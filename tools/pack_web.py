@@ -18,16 +18,20 @@ def stage(world, out):
     entry = loading.get('entry', False)
     camp = loading.get('campModels')
     direct_rules = loading.get('direct', [])
+    deferred_rules = loading.get('deferred', [])
     if (not isinstance(entry, bool) or (camp is not None and
             (not isinstance(camp, list) or any(not isinstance(p, str) for p in camp))) or
-            not isinstance(direct_rules, list) or any(not isinstance(p, str) for p in direct_rules)):
-        raise ValueError('loading expects entry (boolean), campModels (list), and direct (list of globs)')
+            not isinstance(direct_rules, list) or any(not isinstance(p, str) for p in direct_rules) or
+            not isinstance(deferred_rules, list) or any(not isinstance(p, str) for p in deferred_rules)):
+        raise ValueError('loading expects entry (boolean), campModels (list), direct (list of globs), '
+                         'and deferred (list of globs)')
     preload = out.parent / 'preload'
     for tree in (preload, out):
         if tree.exists():
             shutil.rmtree(tree)
         tree.mkdir(parents=True)
     interior, direct, found_camp = [], [], set()
+    matched_deferred = set()
     roots = ((world / 'assets', 'assets'), (world / 'content', 'content'))
     with (out / 'interior.data').open('wb') as pack:
         for root, prefix in roots:
@@ -37,12 +41,18 @@ def stage(world, out):
                     continue
                 name = rel.as_posix()
                 deliver_direct = any(fnmatch.fnmatchcase(name, rule) for rule in direct_rules)
+                deferred_rule = next((rule for rule in deferred_rules if fnmatch.fnmatchcase(name, rule)), None)
                 model = rel.parts[2] if len(rel.parts) > 3 and rel.parts[:2] == ('assets', 'models') else None
-                if model and camp is not None and model not in camp:
+                # a listed camp model always boots, even when a deferred glob matches it
+                house_model = bool(model) and camp is not None and model not in camp
+                camp_model = bool(model) and camp is not None
+                if house_model or (deferred_rule and not camp_model):
                     length = file.stat().st_size
                     with file.open('rb') as src:
                         shutil.copyfileobj(src, pack)
                     interior.append(['/' + name, length])
+                    if deferred_rule:
+                        matched_deferred.add(deferred_rule)
                 else:
                     if model:
                         found_camp.add(model)
@@ -58,11 +68,15 @@ def stage(world, out):
                         direct.append('/' + name)
     if camp is not None and set(camp) - found_camp:
         raise ValueError('missing camp models: ' + ', '.join(sorted(set(camp) - found_camp)))
+    unmatched_deferred = sorted(rule for rule in deferred_rules if rule not in matched_deferred)
+    if unmatched_deferred:
+        raise ValueError('deferred globs matched nothing: ' + ', '.join(unmatched_deferred))
     if interior:
         (preload / 'assets/interior.pending').touch()
     else:
         (out / 'interior.data').unlink()
-    (out.parent / 'bundle.json').write_text(json.dumps({'entry': entry, 'interior': interior, 'direct': direct}), encoding='utf-8')
+    (out.parent / 'bundle.json').write_text(json.dumps({'entry': entry, 'interior': interior,
+        'direct': direct, 'deferredAssets': bool(deferred_rules)}), encoding='utf-8')
 
 
 def finish(world, out):
