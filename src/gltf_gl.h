@@ -16,6 +16,7 @@ struct GModel {
     std::vector<GCpuNode> nodes;
     V3 bmin{0,0,0}, bmax{0,0,0};
     bool ok = false;
+    bool hasOpaque = false, hasBlend = false;
     GCpuModel cpu;                  // placement metadata after upload, not vertex or index data
 };
 
@@ -29,7 +30,7 @@ inline bool gltfLoadGL(const std::string& dir, const std::string& name, GModel& 
         if (!cache.count(rel)){
             int w, h, comp; unsigned char* px = nx_stbi_load((dir + "/" + rel).c_str(), &w, &h, &comp, 4);
             if (!px){ printf("tex fail %s\n", rel.c_str()); cache[rel] = 0; return 0; }
-            CpuTex t; t.make(w, h, true); std::memcpy(t.px.data(), px, (size_t)w*h*4); nx_stbi_free(px);
+            CpuTex t; t.alloc(w, h, true); std::memcpy(t.px.data(), px, (size_t)w*h*4); nx_stbi_free(px);
             cache[rel] = texUpload(t, srgb, aniso);
         }
         return cache[rel];
@@ -58,8 +59,12 @@ inline bool gltfLoadGL(const std::string& dir, const std::string& name, GModel& 
         }
         glBindVertexArray(0);
         out.prims.push_back(P);
+        if (P.mat >= 0 && P.mat < (int)out.mats.size()){
+            if (out.mats[P.mat].cpu.blend) out.hasBlend = true; else out.hasOpaque = true;
+        }
     }
     out.cpu.prims.clear();
+    out.cpu.prims.shrink_to_fit();
     out.ok = !out.prims.empty();
     return out.ok;
 }

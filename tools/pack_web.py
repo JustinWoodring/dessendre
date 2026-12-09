@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the boot filesystem, optional house furniture pack, and public web assets."""
+"""Stage the boot filesystem, optional deferred asset pack, and public web assets."""
 import argparse
 import errno
 import fnmatch
@@ -16,24 +16,24 @@ def stage(world, out):
     cfg = yaml.safe_load((world / 'world.yaml').read_text(encoding='utf-8'))
     loading = cfg.get('loading', {})
     entry = loading.get('entry', False)
-    camp = loading.get('campModels')
+    boot_models = loading.get('bootModels')
     direct_rules = loading.get('direct', [])
     deferred_rules = loading.get('deferred', [])
-    if (not isinstance(entry, bool) or (camp is not None and
-            (not isinstance(camp, list) or any(not isinstance(p, str) for p in camp))) or
+    if (not isinstance(entry, bool) or (boot_models is not None and
+            (not isinstance(boot_models, list) or any(not isinstance(p, str) for p in boot_models))) or
             not isinstance(direct_rules, list) or any(not isinstance(p, str) for p in direct_rules) or
             not isinstance(deferred_rules, list) or any(not isinstance(p, str) for p in deferred_rules)):
-        raise ValueError('loading expects entry (boolean), campModels (list), direct (list of globs), '
+        raise ValueError('loading expects entry (boolean), bootModels (list), direct (list of globs), '
                          'and deferred (list of globs)')
     preload = out.parent / 'preload'
     for tree in (preload, out):
         if tree.exists():
             shutil.rmtree(tree)
         tree.mkdir(parents=True)
-    interior, direct, found_camp = [], [], set()
+    deferred, direct, found_boot = [], [], set()
     matched_deferred = set()
     roots = ((world / 'assets', 'assets'), (world / 'content', 'content'))
-    with (out / 'interior.data').open('wb') as pack:
+    with (out / 'deferred.data').open('wb') as pack:
         for root, prefix in roots:
             for file in sorted(root.rglob('*')):
                 rel = Path(prefix) / file.relative_to(root)
@@ -43,19 +43,19 @@ def stage(world, out):
                 deliver_direct = any(fnmatch.fnmatchcase(name, rule) for rule in direct_rules)
                 deferred_rule = next((rule for rule in deferred_rules if fnmatch.fnmatchcase(name, rule)), None)
                 model = rel.parts[2] if len(rel.parts) > 3 and rel.parts[:2] == ('assets', 'models') else None
-                # a listed camp model always boots, even when a deferred glob matches it
-                house_model = bool(model) and camp is not None and model not in camp
-                camp_model = bool(model) and camp is not None
-                if house_model or (deferred_rule and not camp_model):
+                # a listed boot model always boots, even when a deferred glob matches it
+                deferred_model = bool(model) and boot_models is not None and model not in boot_models
+                boot_model = bool(model) and boot_models is not None
+                if deferred_model or (deferred_rule and not boot_model):
                     length = file.stat().st_size
                     with file.open('rb') as src:
                         shutil.copyfileobj(src, pack)
-                    interior.append(['/' + name, length])
+                    deferred.append(['/' + name, length])
                     if deferred_rule:
                         matched_deferred.add(deferred_rule)
                 else:
                     if model:
-                        found_camp.add(model)
+                        found_boot.add(model)
                     dest = (out / 'world-assets' if deliver_direct else preload) / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     try:
@@ -66,16 +66,16 @@ def stage(world, out):
                         shutil.copyfile(file, dest)
                     if deliver_direct:
                         direct.append('/' + name)
-    if camp is not None and set(camp) - found_camp:
-        raise ValueError('missing camp models: ' + ', '.join(sorted(set(camp) - found_camp)))
+    if boot_models is not None and set(boot_models) - found_boot:
+        raise ValueError('missing boot models: ' + ', '.join(sorted(set(boot_models) - found_boot)))
     unmatched_deferred = sorted(rule for rule in deferred_rules if rule not in matched_deferred)
     if unmatched_deferred:
         raise ValueError('deferred globs matched nothing: ' + ', '.join(unmatched_deferred))
-    if interior:
-        (preload / 'assets/interior.pending').touch()
+    if deferred:
+        (preload / 'assets/deferred.pending').touch()
     else:
-        (out / 'interior.data').unlink()
-    (out.parent / 'bundle.json').write_text(json.dumps({'entry': entry, 'interior': interior,
+        (out / 'deferred.data').unlink()
+    (out.parent / 'bundle.json').write_text(json.dumps({'entry': entry, 'deferred': deferred,
         'direct': direct, 'deferredAssets': bool(deferred_rules)}), encoding='utf-8')
 
 
@@ -95,8 +95,8 @@ def finish(world, out):
     script = '' if manifest['entry'] else (
         f'<script defer src="index.js?v={files["index.js"]}" onerror="JBridge.worldUnavailable()"></script>')
     (out / 'index.html').write_text(html.replace('{{{ SCRIPT }}}', script), encoding='utf-8')
-    print(f'Camp boot: {(out / "index.data").stat().st_size / 2**20:.1f} MiB; '
-          f'interior: {sum(n for _, n in manifest["interior"]) / 2**20:.1f} MiB; '
+    print(f'Boot: {(out / "index.data").stat().st_size / 2**20:.1f} MiB; '
+          f'deferred: {sum(n for _, n in manifest["deferred"]) / 2**20:.1f} MiB; '
           f'{len(manifest["direct"])} individually loaded assets')
 
 

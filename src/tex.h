@@ -13,6 +13,7 @@ struct CpuTex {
     std::vector<uint8_t> px;      // RGBA8
     bool wrap = true;
     void make(int fw, int fh, bool fwrap = true){ w = fw; h = fh; wrap = fwrap; px.assign((size_t)w*h*4, 255); }
+    void alloc(int fw, int fh, bool fwrap = true){ w = fw; h = fh; wrap = fwrap; px.resize((size_t)w*h*4); }
     void put(int x, int y, float r, float g, float b, float a = 1.f){
         size_t i = ((size_t)y*w + x)*4;
         auto q = [](float v){ return (uint8_t)(v < 0.f ? 0 : (v > 1.f ? 255 : v*255.f + 0.5f)); };
@@ -44,7 +45,7 @@ private:
 using TexFn = void(*)(float u, float v, float* out);
 
 inline CpuTex makeTex(TexFn fn, int w, int h, bool wrap = true){
-    CpuTex t; t.make(w, h, wrap);
+    CpuTex t; t.alloc(w, h, wrap);
     float o[4];
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++){
         fn((float)x / w, (float)y / h, o);
@@ -54,11 +55,18 @@ inline CpuTex makeTex(TexFn fn, int w, int h, bool wrap = true){
 }
 // a height field (0..1) → a tangent-space normal map (OpenGL convention, green up); strength in texture units
 inline CpuTex makeNormal(const std::function<float(float,float)>& h, int w, int hh, float strength, bool wrap = true){
-    CpuTex t; t.make(w, hh, wrap);
-    float dx = 1.f / w, dy = 1.f / hh;
+    CpuTex t; t.alloc(w, hh, wrap);
+    std::vector<float> heights((size_t)w * hh);
+    for (int y = 0; y < hh; y++) for (int x = 0; x < w; x++)
+        heights[(size_t)y * w + x] = h((float)x / w, (float)y / hh);
+    const float dx = 1.f / w, dy = 1.f / hh;
     for (int y = 0; y < hh; y++) for (int x = 0; x < w; x++){
-        float u = (float)x / w, v = (float)y / hh;
-        float nx = -(h(u + dx, v) - h(u - dx, v)) * strength, ny = -(h(u, v + dy) - h(u, v - dy)) * strength, nz = 1.f;
+        const float u = (float)x / w, v = (float)y / hh;
+        const float hr = (x + 1 < w) ? heights[(size_t)y * w + x + 1] : (wrap ? heights[(size_t)y * w] : h(u + dx, v));
+        const float hl = (x > 0) ? heights[(size_t)y * w + x - 1] : (wrap ? heights[(size_t)y * w + w - 1] : h(u - dx, v));
+        const float hu = (y + 1 < hh) ? heights[(size_t)(y + 1) * w + x] : (wrap ? heights[x] : h(u, v + dy));
+        const float hd = (y > 0) ? heights[(size_t)(y - 1) * w + x] : (wrap ? heights[(size_t)(hh - 1) * w + x] : h(u, v - dy));
+        float nx = -(hr - hl) * strength, ny = -(hu - hd) * strength, nz = 1.f;
         float L = std::sqrt(nx*nx + ny*ny + nz*nz);
         t.put(x, y, nx/L*0.5f + 0.5f, ny/L*0.5f + 0.5f, nz/L*0.5f + 0.5f);
     }
@@ -67,7 +75,7 @@ inline CpuTex makeNormal(const std::function<float(float,float)>& h, int w, int 
 // a packed map: R occlusion, G roughness, B metal
 inline CpuTex makeARM(const std::function<float(float,float)>& ao, const std::function<float(float,float)>& rough,
                       const std::function<float(float,float)>& metal, int w, int hh){
-    CpuTex t; t.make(w, hh, true);
+    CpuTex t; t.alloc(w, hh, true);
     for (int y = 0; y < hh; y++) for (int x = 0; x < w; x++){
         float u = (float)x / w, v = (float)y / hh;
         t.put(x, y, ao(u, v), rough(u, v), metal(u, v));

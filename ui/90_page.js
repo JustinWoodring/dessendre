@@ -27,6 +27,7 @@ window.__dessendre = {
   teleport: (x, z, yaw, pitch) => { cc('debug_teleport', ['number','number','number'], [x, z, yaw || 0]); if (pitch != null) cc('debug_look', ['number','number'], [pitch, -9999]); },
   look: (pitch, yaw) => cc('debug_look', ['number','number'], [pitch || 0, yaw == null ? -9999 : yaw]),
   info: () => cc('debug_info'),
+  profile: () => JSON.parse(U.ccall('debug_profile', 'string') || '{}'),
   view: m => cc('debug_view', ['number'], [m]),
   grade: (kw, ao, sh, bl, gr) => cc('debug_grade', ['number','number','number','number','number'], [kw, ao, sh, bl, gr]),
   /* lite mode: no argument toggles, true/false sets; returns the state */

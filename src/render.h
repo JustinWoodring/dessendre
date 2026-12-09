@@ -28,6 +28,18 @@ public:
     void setShadows(std::span<const Shadow> slots);
     struct ShadowStats { int layers = 0, reused = 0, draws = 0, elements = 0; };
     const ShadowStats& shadowStats() const { return m_shadowStats; }
+    struct FrameStats {
+        int drawCalls = 0, triangles = 0;
+        int shadowDraws = 0, shadowTriangles = 0;
+        int staticDraws = 0, detailDraws = 0, furnitureDraws = 0, dynamicDraws = 0, postDraws = 0;
+        int texBinds = 0, vaoBinds = 0, matApplies = 0, progSwitches = 0;
+        int shaftLights = 0, activeLights = 0;
+        bool reflections = false;
+        float cpuDrawMs = 0.f;
+    };
+    const FrameStats& frameStats() const { return m_frameStats; }
+    int shadowSize() const { return m_shadowSize; }
+    int staticBatchCount() const { return (int)m_static.size(); }
     void setDebug(int mode);             // 0 none · 1 scene raw · 2 depth · 3 occlusion · 4 shafts · 5 bloom
     void resize(int w, int h);
     void warmTextures();                // uploads every registered material now, so the CPU copies can go
@@ -67,6 +79,9 @@ private:
     struct Placement { Bounds bounds; size_t matrixStart; };
     std::vector<Placement> m_placements;
     std::vector<M4> m_primMatrices;
+    std::vector<std::vector<uint32_t>> m_modelInstances;
+    std::vector<uint32_t> m_blendInstances;
+    std::vector<uint32_t> m_visibleInstances;
     std::map<std::string, GLuint> m_texCache;          // by source path
     struct MaterialTextures { GLuint base = 0, nm = 0, arm = 0; };
     std::vector<MaterialTextures> m_materialTextures;
@@ -74,7 +89,7 @@ private:
     ProbeAtlas m_probes;
     int m_nzones = 0;
     // programs
-    GLuint pSurf = 0, pDepth = 0, pShaft = 0, pSsao = 0, pAoBlur = 0, pBright = 0, pBlur = 0, pPost = 0;
+    GLuint pDepth = 0, pShaft = 0, pSsao = 0, pAoBlur = 0, pBright = 0, pBlur = 0, pPost = 0;
     // targets
     GLuint m_fbo = 0, m_texC = 0, m_texD = 0, m_fboHalf = 0, m_texV = 0, m_fboAo[2] = {0,0}, m_texAo[2] = {0,0}, m_fboBloom[2] = {0,0}, m_texBloom[2] = {0,0};
     GLuint pReflection = 0, m_fboReflection = 0, m_texReflection = 0, m_texReflector = 0;
@@ -89,14 +104,23 @@ private:
     struct DynSpan { int first = 0, end = 0, count = 0, offset = 0; };
     std::vector<DynSpan> m_dynSpans;
     std::vector<Chunk> m_dynShadowBounds;
+    std::vector<Vert> m_lastCastVerts;
+    bool m_dynShadowDirty = true;
     int m_w = 0, m_h = 0, m_shadowSize = 2048, m_dynCap = 0;
     bool m_hdr = false, m_aniso = false;
     bool m_checked = false;
     int m_debug = 0;
+    int m_frameId = 0;
+    GLuint m_boundTex[10] = {};
+    GLuint m_boundVao = 0;
+    int m_blendMode = -1;
+    int m_boundMat = -1;
+    int m_boundAlphaTest = -1;
     Shadow m_shadows[4];
     struct PixelRect {
         int x0=0,y0=0,x1=0,y1=0;
         bool empty() const { return x1<=x0 || y1<=y0; }
+        bool operator!=(const PixelRect& o) const { return x0!=o.x0 || y0!=o.y0 || x1!=o.x1 || y1!=o.y1; }
         void include(PixelRect other);
     };
     PixelRect dynamicShadowRect(const M4& vp, const Frustum& frustum) const;
@@ -107,45 +131,67 @@ private:
         bool valid = false;
     } m_shadowCache[4];
     ShadowStats m_shadowStats;
+    FrameStats m_frameStats;
     std::vector<const Light*> m_lightOrder;
     // Surface material uniforms persist across draws and start at zero when the program is linked.
     struct IntUniform {
         GLint location = -1, value = 0;
-        void set(GLint next){ if (value != next){ glUniform1i(location,next); value = next; } }
+        void set(GLint next){ if (location >= 0 && value != next){ glUniform1i(location,next); value = next; } }
     };
     struct FloatUniform {
         GLint location = -1;
         GLfloat value = 0.f;
-        void set(GLfloat next){ if (value != next){ glUniform1f(location,next); value = next; } }
+        void set(GLfloat next){ if (location >= 0 && value != next){ glUniform1f(location,next); value = next; } }
     };
     struct Vec3Uniform {
         GLint location = -1;
         V3 value{};
         void set(V3 next){
-            if (value.x != next.x || value.y != next.y || value.z != next.z){
+            if (location >= 0 && (value.x != next.x || value.y != next.y || value.z != next.z)){
                 glUniform3f(location,next.x,next.y,next.z);
                 value = next;
             }
         }
     };
+    struct SurfProg {
+        GLuint id = 0;
+        struct {
+            int vp, m, time, base, nm, arm, eye, shadow, shadowMask, lvp, biasC, biasS, lp, lc, ls, ln, ndyn,
+                probes, probeTexel, nzones, za, zb, zc, zlo, zhi, env, moonDir, skyGain, fogIn, fogOut, fogInK,
+                fogOutK, enc, specGain, probeGain, debug;
+            IntUniform hasnm, hasarm, proj, mode, inlay, alphaTest, additive;
+            FloatUniform wind, opacity, scale, emis, rough, metal, sheen, inlayRough;
+            Vec3Uniform tint, emisColor, inlayColor;
+        } U{};
+        GLint uDetailFade = -1;
+        struct { int strength, view; } UR{};
+        struct {
+            IntUniform active;
+            int grass, rock, grassNormal, rockNormal;
+            Vec3Uniform grassTint, rockTint;
+            int aurora;
+        } UT{};
+        int syncedFrame = -1;
+    };
+    SurfProg m_surfOpaque{}, m_surfAlpha{};
+    SurfProg* m_surf = &m_surfOpaque;
     struct {
-        int vp, m, time, base, nm, arm, eye, shadow, shadowMask, lvp, biasC, biasS, lp, lc, ls, ln, ndyn,
-            probes, probeTexel, nzones, za, zb, zc, zlo, zhi, env, moonDir, skyGain, fogIn, fogOut, fogInK,
-            fogOutK, enc, specGain, probeGain, debug;
-        IntUniform hasnm, hasarm, proj, mode, inlay, alphaTest, additive;
-        FloatUniform wind, opacity, scale, emis, rough, metal, sheen, inlayRough;
-        Vec3Uniform tint, emisColor, inlayColor;
-    } U{};
-    GLint uDetailFade = -1;
-    struct { int strength, view; } UR{};
+        M4 view, vp;
+        float time = 0.f;
+        Camera cam{};
+        Grade g{};
+        int shadowMask = 0, ln = 0, ndyn = 0;
+        float lp[36 * 4] = {}, lc[36 * 4] = {}, ls[36 * 4] = {};
+        float lvp[64] = {}, bc[4] = {}, bs[4] = {};
+        bool reflections = false;
+    } m_frame;
+    float m_zoneZa[8 * 4] = {}, m_zoneZb[8 * 4] = {}, m_zoneZc[8 * 4] = {}, m_zoneZlo[8 * 4] = {}, m_zoneZhi[8 * 4] = {};
     struct { int scene, depth, mask, res, proj, planes, enc; } UTrace{};
-    struct {
-        IntUniform active;
-        int grass, rock, grassNormal, rockNormal;
-        Vec3Uniform grassTint, rockTint;
-        int aurora;
-    } UT{};
-    int uploadLights(const Frustum& frustum);
+    void buildLights(const Frustum& frustum);
+    bool initSurfProg(SurfProg& sp, bool allowDiscard);
+    void syncSurfZones(SurfProg& sp);
+    void syncSurfFrame(SurfProg& sp);
+    void useSurface(bool allowDiscard);
     struct { int lvp, m; } UD{};
     struct { int d, res, l, lc, gain; } UShaft{};
     struct { int d, res, proj, radius; } UAo{};
@@ -156,6 +202,10 @@ private:
     GLuint texFor(const CpuTex& t, const std::string& key, bool srgb);
     void resizeReflections();
     GLuint flat(GLuint& slot, float r, float g, float b, float a = 1.f);
+    void resetDrawState();
+    void bindTex(int unit, GLuint tex);
+    void bindVao(GLuint vao);
+    void setBlendAdditive(bool additive);
     void applyMaterial(int mat, bool alphaTest);
     void drawStatic(int pass, const Frustum& frustum, bool reflections = false); // 0 opaque, 1 glass, 2 sky
     void drawDetails(const Frustum& frustum, V3 eye);

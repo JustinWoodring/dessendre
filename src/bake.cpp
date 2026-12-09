@@ -89,6 +89,10 @@ struct BVH {
         N.clear(); ord.resize(T.size()); for (size_t i = 0; i < T.size(); i++) ord[i] = (int)i;
         N.reserve(T.size() / 2 + 8);
         split(0, (int)T.size());
+        std::vector<BTri> sorted(T.size());
+        for (size_t i = 0; i < ord.size(); i++) sorted[i] = T[ord[i]];
+        T.swap(sorted);
+        std::vector<int>().swap(ord);
     }
     int split(int lo, int hi){
         BNode node; V3 mn{1e9f,1e9f,1e9f}, mx{-1e9f,-1e9f,-1e9f}, cmn{1e9f,1e9f,1e9f}, cmx{-1e9f,-1e9f,-1e9f};
@@ -115,27 +119,85 @@ struct BVH {
         float tt = dot(e2, qv)*inv; if (tt < 1e-4f || tt > tmax) return false;
         h.t = tt; h.tri = &t; h.u = u; h.v = v; h.p = ro + rd*tt; h.n = (dot(t.n, rd) < 0.f) ? t.n : -t.n; return true;
     }
+    static bool triOccluded(const BTri& t, V3 ro, V3 rd, float tmax){
+        V3 e1 = t.b - t.a, e2 = t.c - t.a, pv = cross(rd, e2); float det = dot(e1, pv);
+        if (std::fabs(det) < 1e-9f) return false;
+        float inv = 1.f/det; V3 tv = ro - t.a; float u = dot(tv, pv)*inv; if (u < 0.f || u > 1.f) return false;
+        V3 qv = cross(tv, e1); float v = dot(rd, qv)*inv; if (v < 0.f || u + v > 1.f) return false;
+        float tt = dot(e2, qv)*inv;
+        return tt >= 1e-4f && tt <= tmax;
+    }
+    static float boxHit(const BNode& n, V3 ro, V3 inv, float tmax){
+        V3 tn = (n.mn - ro)*inv, tf = (n.mx - ro)*inv;
+        V3 tmn{std::fmin(tn.x, tf.x), std::fmin(tn.y, tf.y), std::fmin(tn.z, tf.z)};
+        V3 tmx{std::fmax(tn.x, tf.x), std::fmax(tn.y, tf.y), std::fmax(tn.z, tf.z)};
+        float t0 = std::fmax(0.f, std::fmax(tmn.x, std::fmax(tmn.y, tmn.z)));
+        float t1 = std::fmin(tmax, std::fmin(tmx.x, std::fmin(tmx.y, tmx.z)));
+        return t0 <= t1 ? t0 : 1e30f;
+    }
     bool intersect(V3 ro, V3 rd, float tmax, Hit& h) const {
         t_rays++;
         if (N.empty()) return false;
-        int stack[64]; int sp = 0; stack[sp++] = 0;
-        auto safe = [](float v){ return std::fabs(v) < 1e-9f ? std::copysign(1e-9f, v) : v; }; V3 inv{1.f/safe(rd.x), 1.f/safe(rd.y), 1.f/safe(rd.z)};
+        auto safe = [](float v){ return std::fabs(v) < 1e-9f ? std::copysign(1e-9f, v) : v; };
+        V3 inv{1.f/safe(rd.x), 1.f/safe(rd.y), 1.f/safe(rd.z)};
+        float tRoot = boxHit(N[0], ro, inv, tmax);
+        if (tRoot > tmax) return false;
+        struct Item { int node; float t0; };
+        Item stack[64]; int sp = 0; stack[sp++] = {0, tRoot};
         bool any = false;
         while (sp){
+            const Item cur = stack[--sp];
+            if (cur.t0 > tmax) continue;
             t_visits++;
-            const BNode& n = N[stack[--sp]];
-            float t0 = 0.f, t1 = tmax;
-            V3 tn = (n.mn - ro)*inv, tf = (n.mx - ro)*inv;
-            V3 tmn{std::fmin(tn.x, tf.x), std::fmin(tn.y, tf.y), std::fmin(tn.z, tf.z)}, tmx{std::fmax(tn.x, tf.x), std::fmax(tn.y, tf.y), std::fmax(tn.z, tf.z)};
-            t0 = std::fmax(t0, std::fmax(tmn.x, std::fmax(tmn.y, tmn.z))); t1 = std::fmin(t1, std::fmin(tmx.x, std::fmin(tmx.y, tmx.z)));
-            if (t0 > t1) continue;
-            if (n.l < 0){ t_leaves++; t_leaftests += n.n; for (int i = 0; i < n.n; i++) if (triHit(T[ord[n.s + i]], ro, rd, tmax, h)){ tmax = h.t; any = true; } continue; }
-            // nearer child first
-            stack[sp++] = n.l; if (sp < 64) stack[sp++] = n.r; else stack[sp - 1] = n.r;
+            const BNode& n = N[cur.node];
+            if (n.l < 0){
+                t_leaves++; t_leaftests += n.n;
+                for (int i = 0; i < n.n; i++) if (triHit(T[n.s + i], ro, rd, tmax, h)){ tmax = h.t; any = true; }
+                continue;
+            }
+            const float tl = boxHit(N[n.l], ro, inv, tmax), tr = boxHit(N[n.r], ro, inv, tmax);
+            const bool hl = tl <= tmax, hr = tr <= tmax;
+            if (hl && hr){
+                // Push farther child first so the nearer child tightens tmax before the farther is visited.
+                if (tl <= tr){
+                    if (sp < 64) stack[sp++] = {n.r, tr};
+                    if (sp < 64) stack[sp++] = {n.l, tl}; else stack[sp - 1] = {n.l, tl};
+                } else {
+                    if (sp < 64) stack[sp++] = {n.l, tl};
+                    if (sp < 64) stack[sp++] = {n.r, tr}; else stack[sp - 1] = {n.r, tr};
+                }
+            } else if (hl){
+                if (sp < 64) stack[sp++] = {n.l, tl}; else stack[sp - 1] = {n.l, tl};
+            } else if (hr){
+                if (sp < 64) stack[sp++] = {n.r, tr}; else stack[sp - 1] = {n.r, tr};
+            }
         }
         return any;
     }
-    bool occluded(V3 ro, V3 rd, float tmax) const { Hit h; return intersect(ro, rd, tmax, h); }
+    bool occluded(V3 ro, V3 rd, float tmax) const {
+        t_rays++;
+        if (N.empty()) return false;
+        auto safe = [](float v){ return std::fabs(v) < 1e-9f ? std::copysign(1e-9f, v) : v; };
+        V3 inv{1.f/safe(rd.x), 1.f/safe(rd.y), 1.f/safe(rd.z)};
+        if (boxHit(N[0], ro, inv, tmax) > tmax) return false;
+        int stack[64]; int sp = 0; stack[sp++] = 0;
+        while (sp){
+            t_visits++;
+            const BNode& n = N[stack[--sp]];
+            if (n.l < 0){
+                t_leaves++; t_leaftests += n.n;
+                for (int i = 0; i < n.n; i++) if (triOccluded(T[n.s + i], ro, rd, tmax)) return true;
+                continue;
+            }
+            if (boxHit(N[n.r], ro, inv, tmax) <= tmax){
+                if (sp < 64) stack[sp++] = n.r; else stack[sp - 1] = n.r;
+            }
+            if (boxHit(N[n.l], ro, inv, tmax) <= tmax){
+                if (sp < 64) stack[sp++] = n.l; else stack[sp - 1] = n.l;
+            }
+        }
+        return false;
+    }
 };
 
 // ---------------- the baker ----------------
@@ -304,8 +366,12 @@ int bakeProbes(const MeshBuilder& staticMesh, const std::vector<BakeInstance>& f
         auto work = [&](){
             Rng rng(0x1234567ull + (uint64_t)(it*7919 + 13));
             size_t total = starts.back() + (size_t)out.grids.back().nx*out.grids.back().ny*out.grids.back().nz;
+            constexpr size_t BATCH = 16;
             for (;;){
-                size_t i = next.fetch_add(1); if (i >= total) break;
+                size_t start = next.fetch_add(BATCH, std::memory_order_relaxed);
+                if (start >= total) break;
+                size_t end = std::min(start + BATCH, total);
+                for (size_t i = start; i < end; i++){
                 int z = 0; while (z + 1 < nzones && starts[z+1] <= i) z++;
                 const ProbeGrid& g = out.grids[z]; GridBuf& b = cur[z];
                 t_rays = 0;
@@ -337,8 +403,7 @@ int bakeProbes(const MeshBuilder& staticMesh, const std::vector<BakeInstance>& f
                             float Eh[3] = {0.f, 0.f, 0.f}, Ep[3];
                             directAt(h.p, h.n, false, Eh);
                             if (it > 0){ prevAt(prev, h.p, h.n, Ep); for (int q = 0; q < 3; q++) Eh[q] += Ep[q]; }
-                            for (int q = 0; q < 3; q++) c[q] = alb.x*(q == 0) + alb.y*(q == 1) + alb.z*(q == 2);
-                            for (int q = 0; q < 3; q++) c[q] *= Eh[q];
+                            c[0] = alb.x * Eh[0]; c[1] = alb.y * Eh[1]; c[2] = alb.z * Eh[2];
                         }
                         for (int q = 0; q < 3; q++) E[q] += c[q];
                     }
@@ -347,6 +412,7 @@ int bakeProbes(const MeshBuilder& staticMesh, const std::vector<BakeInstance>& f
                     float* e = &b.e[(li*6 + f)*3]; e[0] = E[0]; e[1] = E[1]; e[2] = E[2];
                 }
                 g_rays += t_rays; t_rays = 0;
+                }
             }
         };
         std::vector<std::thread> pool; for (int t = 0; t < threads; t++) pool.emplace_back(work);

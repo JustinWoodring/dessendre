@@ -47,6 +47,7 @@ EM_JS(void, jb_access_state, (int started, int overlay, int seated), {
 EM_JS(int, jb_reduced_motion, (), { return window.JBridge.reducedMotion() ? 1 : 0; });
 EM_JS(int, jb_touch_controls, (), { return window.JBridge.touchControls() ? 1 : 0; });
 EM_JS(int, jb_control_has_focus, (), { return window.JBridge.controlHasFocus() ? 1 : 0; });
+EM_JS(int, jb_page_hidden, (), { return document.hidden ? 1 : 0; });
 EM_JS(void, jb_toast, (const char* text), { window.JBridge.toast(UTF8ToString(text)); });
 EM_JS(void, jb_zone, (const char* text), { window.JBridge.zone(UTF8ToString(text)); });
 EM_JS(void, jb_touch_cancel, (), { window.JBridge.touchCancel(); });

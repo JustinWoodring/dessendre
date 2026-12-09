@@ -43,6 +43,11 @@ jobs:
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           tools/check_cpp.sh
+      - name: Run Dessendre engine regression suite
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          tools/test_engine.sh
       - name: Test CMake package consumers
         run: bash tests/package/check.sh
       - name: Test the browser API in Chromium

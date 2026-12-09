@@ -28,9 +28,11 @@ cd "$HERE"
 # Whole-file formatting for maintained units, without restyling the legacy engine.
 "$clang_format" --dry-run --Werror --style=file \
     include/dessendre/browser.h src/browser.cpp tools/browser_test.cpp \
-    src/content.cpp src/content.h src/file.h
+    src/content.cpp src/content.h src/file.h tools/inspect/inspect.cpp \
+    tests/engine/test_engine.cpp
 "$clang_tidy" --config-file=.clang-tidy \
-    src/{bake,browser,content,material,persona}.cpp tools/{bake/bake,lint/lint}.cpp template/src/*.cpp \
+    src/{bake,browser,content,material,persona}.cpp tools/{bake/bake,inspect/inspect,lint/lint}.cpp template/src/*.cpp \
+    tests/engine/test_engine.cpp \
     -- "${native_cpp_flags[@]}" -pthread
 
 # Let the SDK install its headers if necessary, then use its target and sysroot flags.

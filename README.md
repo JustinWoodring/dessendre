@@ -10,7 +10,7 @@ Describe the world in C++ and ship it as static files. Dessendre also provides i
 
 Dessendre is pronounced *dess on druh*.
 
-[**Visit the Parlour**](https://justinwoodring.github.io/dessendre/) · Dessendre’s starter world and a small exhibition about the engine.
+[**dessendre.app**](https://dessendre.app) · Engine website and showcase · [**Visit the Parlour**](https://justinwoodring.github.io/dessendre/) (starter world and exhibition).
 
 ![The Parlour’s carved hearth, a framed view of the Atelier, and a window looking out on a moonlit coast](docs/screenshots/parlour.webp)
 

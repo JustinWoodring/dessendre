@@ -40,7 +40,7 @@ static inline void toLinear(float* c){ for (int i = 0; i < 3; i++) c[i] = c[i] <
 static bool loadCpu(CpuTex& t, const std::string& path, bool wrap, std::string& err){
     int w, h, c; unsigned char* px = stbi_load(path.c_str(), &w, &h, &c, 4);
     if (!px){ err += path + " "; return false; }
-    t.make(w, h, wrap); std::memcpy(t.px.data(), px, (size_t)w*h*4); stbi_image_free(px);
+    t.alloc(w, h, wrap); std::memcpy(t.px.data(), px, (size_t)w*h*4); stbi_image_free(px);
     if (g_decode_cap > 0) texShrinkTo(t, g_decode_cap);
     return true;
 }
@@ -48,7 +48,7 @@ static bool loadCpu(CpuTex& t, const std::string& path, bool wrap, std::string& 
 // the inlay goes into the arm map's alpha, in texture space, so the shader and the baker agree
 static void applyInlay(const MatDef& d, MatTex& t){
     if (!d.inlay || !t.albedo.w) return;
-    if (!t.hasA){ t.arm.make(256, 256, true); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) t.arm.put(x, y, 1.f, std::fmax(d.rough, 0.25f), 0.f, 1.f); t.hasA = true; }
+    if (!t.hasA){ t.arm.alloc(256, 256, true); for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) t.arm.put(x, y, 1.f, std::fmax(d.rough, 0.25f), 0.f, 1.f); t.hasA = true; }
     int aw = t.arm.w, ah = t.arm.h;
     V3 n = d.proj == PR_XZ ? V3{0,1,0} : V3{0,0,1};
     for (int y = 0; y < ah; y++) for (int x = 0; x < aw; x++){

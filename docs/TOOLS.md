@@ -16,16 +16,15 @@ em++ -std=c++26 -O2 -sSINGLE_FILE=0 … --preload-file .build/preload@/ \
 
 Publish `.build/web/` as a tree. The shell carries the UI and manifest; `index.js`, `index.wasm`
 and `index.data` carry the loader, runtime and boot filesystem. The URLs include a content version.
-Optional `world.yaml` `loading.entry` waits for Enter before requesting the loader; `campModels`
-keeps listed model directories in the boot pack and streams the rest; `direct` serves matched
-assets only when the UI requests them; `deferred` globs route matched assets into the house pack
-instead of the boot pack — the world loads without them, and `load_deferred_models` (called by the
-page when the house pack lands) uploads them and rebuilds the static mesh, so geometry the world
-gates on the material existing (framed documents, portraits) appears then. Pack files outside
-`assets/models/` and `assets/tex/` stay in the page's filesystem for the overlays to read. Materials
-whose files are deferred draw only once their pack arrives, so keep anything visible before
-entering indoors out of `deferred`. Keep
-anything read at native startup in the boot pack.
+Optional `world.yaml` `loading.entry` waits for Enter before requesting the loader; `bootModels`
+keeps listed model directories in the boot pack and streams the rest in `deferred.data`; `direct`
+serves matched assets only when the UI requests them; `deferred` globs route matched assets into the
+deferred pack instead of the boot pack — the world loads without them, and `load_deferred_models`
+(called by the page when the deferred pack lands) uploads them and rebuilds the static mesh, so
+geometry the world gates on the material existing (framed documents, portraits) appears then. Pack
+files outside `assets/models/` and `assets/tex/` stay in the page's filesystem for the overlays to
+read. Materials whose files are deferred draw only once their pack arrives, so keep anything visible
+before entering indoors out of `deferred`. Keep anything read at native startup in the boot pack.
 
 Flags worth knowing: `-sINITIAL_MEMORY=256MB` (a world with many large textures may want more),
 `-sALLOW_MEMORY_GROWTH=1`, `-sSTACK_SIZE=5242880` (the native tools and the bake recurse deeply).
@@ -46,6 +45,25 @@ minute on twelve threads.
 
 Re-bake after changing geometry, furniture, the rig or any albedo the bounce depends on. The page works
 without a bake (the lamps alone light it) and says so in the console.
+
+## `tools/inspect.sh <world-dir> [options]`
+
+Terminal scene-tree inspector, asset budget auditor, and headless profiler (`tools/inspect/inspect.cpp`),
+native, in a second or two. Like React DevTools in the terminal, it inspects the compiled world contract
+against `world.yaml`, `assets/`, and `assets/bake/probes.bin`:
+
+- `--tree[=<zone>]` — hierarchical zone tree showing static material batches, lights, detail groups, furniture props, interactables, and seats.
+- `--assets` — `boot` / `deferred` / `direct` / `content` disk sizes, glTF triangle/texture footprints, decoded CPU/GPU memory estimates, and `probes.bin` metrics.
+- `--lights` — per-light properties, shadow slot usage, and per-zone dynamic light overlap.
+- `--profile [N]` — startup phase timings plus an `N`-frame (default `120`) headless `tick` / `stepActors` / `buildDynamic` profile and dynamic shadow-caster mutation check.
+- `--inspect <query>` — substring lookup across zones, materials, models, lights, interactables, and exhibits.
+- `--json` — structured JSON output (`--no-color` disables ANSI colors).
+
+In a running browser page, `window.__dessendre.profile()` returns live renderer counters (`drawCalls`, `triangles`, per-pass draws, `texBinds`, `vaoBinds`, `matApplies`, `progSwitches`, `shadowSize`, `cpuDrawMs`, and active quality/frame-pacing state).
+
+## `tools/test_engine.sh`
+
+Runs Dessendre’s native C++ engine unit/regression suite (`tests/engine/test_engine.cpp`) and Python packaging/shell/inspector regression suite (`tests/engine/test_tools.py`). Covers math and `MeshBuilder`, `CpuTex` and normal-grid generation, JSON and front-matter/persona parsing, glTF loading, BVH light baking and `probes.bin` roundtrips, `pack_web.py` boot/deferred splits, `make_shell.py`, and `inspect.sh`.
 
 ## `tools/lint.sh <world-dir> [--plan] [--all]`
 
@@ -127,4 +145,4 @@ shows one way to do it:
 - `tools/export_prop.py` — a headless Blender recipe for static, uncompressed glTF furniture. Invoke
   with `blender -b prop.blend --python-exit-code 1 --python tools/export_prop.py -- /new/path/NAME`.
 
-Inspect the printed boot and interior sizes after adding assets.
+Inspect the printed boot and deferred sizes after adding assets.

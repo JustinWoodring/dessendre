@@ -30,33 +30,33 @@ const bundleUrl = (file) => {
   return url.href;
 };
 A.util.assetUrl = path => direct.has(path) ? bundleUrl('world-assets' + path) : null;
-let interiorLoad, interiorReady = !bundle.interior.length;
-A.loadInterior = () => {
-  if (interiorReady) return Promise.resolve(true);
-  if (!interiorLoad) interiorLoad = (async () => {
-    const response = await fetch(bundleUrl('interior.data'));
-    if (!response.ok) throw new Error('House assets are unavailable.');
+let deferredLoad, deferredReady = !bundle.deferred.length;
+A.loadDeferred = () => {
+  if (deferredReady) return Promise.resolve(true);
+  if (!deferredLoad) deferredLoad = (async () => {
+    const response = await fetch(bundleUrl('deferred.data'));
+    if (!response.ok) throw new Error('Deferred assets are unavailable.');
     const data = await response.arrayBuffer();
-    if (data.byteLength !== bundle.interior.reduce((sum, file) => sum + file[1], 0)) throw new Error('House assets are incomplete.');
+    if (data.byteLength !== bundle.deferred.reduce((sum, file) => sum + file[1], 0)) throw new Error('Deferred assets are incomplete.');
     let offset = 0;
     const fs = Module.FS;
     try {
-      for (const [path, length] of bundle.interior){
+      for (const [path, length] of bundle.deferred){
         const cut = path.lastIndexOf('/'), dir = path.slice(0, cut);
         fs.mkdirTree(dir);
         fs.createDataFile(dir, path.slice(cut + 1), new Uint8Array(data, offset, length), true, false, true);
         offset += length;
       }
-      interiorReady = !!A.util.ccall('load_deferred_models', 'number');
+      deferredReady = !!A.util.ccall('load_deferred_models', 'number');
     } finally {
       // the engine consumed the model geometry and the material maps, but the overlays (exhibits,
       // journals) may still read the other pack files from the page's filesystem
-      for (const [path] of bundle.interior)
+      for (const [path] of bundle.deferred)
         if (fs.analyzePath(path).exists && (path.startsWith('/assets/models/') || path.startsWith('/assets/tex/'))) fs.unlink(path);
     }
-    return interiorReady;
-  })().catch(error => { console.warn(error); return false; }).finally(() => { interiorLoad = null; });
-  return interiorLoad;
+    return deferredReady;
+  })().catch(error => { console.warn(error); return false; }).finally(() => { deferredLoad = null; });
+  return deferredLoad;
 };
 /* MEMFS → blob URL, so the DOM can show images the wasm pack carries */
 const blobCache = new Map();
@@ -521,7 +521,7 @@ A.start = () => {
   A.util.ccall('start_game');
   requestAnimationFrame(() => requestAnimationFrame(async () => {
     window.dispatchEvent(new Event('dessendre:entered'));
-    if (!interiorReady && !await A.loadInterior()) JBridge.toast('The house did not load. Open Rooms & settings to retry.');
+    if (!deferredReady && !await A.loadDeferred()) JBridge.toast('Deferred assets did not load. Open Rooms & settings to retry.');
   }));
 };
 

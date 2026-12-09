@@ -202,8 +202,8 @@ dies again, and the visitor sees a crash loop. The cap sits well below the devic
 a world that runs on a desktop can still die on a phone. Dessendre holds the boot inside the budget;
 keep these rules and check your work:
 
-- **The boot pack is what a phone holds at once.** `loading.campModels` streams furniture the house
-  needs later, and `loading.deferred` globs route any other asset into the streamed house pack. 
+- **The boot pack is what a phone holds at once.** `loading.bootModels` streams furniture the world
+  needs later in the deferred pack, and `loading.deferred` globs route any other asset there too.
   Everything else boots.
 - **Anything read at startup boots with the world.** A manifest parsed in `init` or at material
   registration belongs in the boot pack — the deferred globs match by name, and a manifest caught by

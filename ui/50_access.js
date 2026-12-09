@@ -84,9 +84,9 @@
       if (changingRoom) return;
       status.textContent = 'Opening the way…';
       changingRoom = true;
-      if (pose[0] !== 'camp' && !await A.loadInterior()){
+      if (ccall('visit_needs_deferred', 'number', ['string'], [pose[0]]) && !await A.loadDeferred()){
         changingRoom = false;
-        status.textContent = 'The house did not load. Choose the room again to retry.';
+        status.textContent = 'Deferred assets did not load. Choose the room again to retry.';
         return;
       }
       if (panel.open){
@@ -101,8 +101,8 @@
     const id = new URLSearchParams(location.search).get('exhibit');
     if (!id || !Object.hasOwn(nav?.exhibits || {}, id)) return;
     const pose = nav.exhibits[id];
-    const ready = await A.loadInterior();
-    if (!ready){ JB.toast('The exhibit is in the house. Open Rooms & settings to retry.'); return; }
+    const ready = await A.loadDeferred();
+    if (!ready){ JB.toast('The exhibit requires deferred assets. Open Rooms & settings to retry.'); return; }
     if (overlay || go(pose) !== 1) JB.toast('Use Rooms & settings to reach the exhibit.');
     else focusView();
   }, { once: true });

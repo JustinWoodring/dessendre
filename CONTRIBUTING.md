@@ -21,6 +21,7 @@ From the engine checkout, choose the check that exercises your change:
 | Change | Check |
 | --- | --- |
 | C++ changes | `tools/check_cpp.sh` with LLVM 23 (`clang-format` and `clang-tidy`) and the active Emscripten SDK. Format maintained files with `clang-format -i <file>`. |
+| Engine regression suite | `tools/test_engine.sh` for native C++ engine modules (`eng`, `tex`, `json`, `content`, `persona`, `gltf`, `bake`, `material`) plus `pack_web.py`, `make_shell.py`, and `inspect.sh`. |
 | Journal Markdown | `node --test tools/test_markdown.js` (CI uses Node.js 24). |
 | Runtime, renderer, or browser UI | `./tools/build.sh ../my-world`, then reload the served world and try the changed behavior. For input or overlays, check keyboard focus and the relevant touch or desktop controls. |
 | Browser services | `tools/test_browser.sh` for the real Wasm/browser bridge and loopback HTTP, SSE, and WebSocket endpoints. |

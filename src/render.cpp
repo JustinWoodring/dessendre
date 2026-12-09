@@ -2,6 +2,7 @@
 #include "render.h"
 #include "gl_util.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 
 extern "C" float* nx_stbi_loadf(const char* p, int* x, int* y, int* c, int rq);
@@ -32,7 +33,7 @@ void main(){
 // The lighting every surface shares: baked light from the probe volume (static lamps, bounce, sky), the
 // dynamic lights analytically with shadows, specular from every light, reflections from the probes indoors
 // and from the environment outdoors, fog by zone, one encode for the HDR target.
-static const char* FS_SURF = R"(#version 300 es
+static const char* FS_SURF_BODY = R"(
 precision highp float; precision highp int; precision highp sampler2DShadow;
 in vec3 vP; in vec3 vN; in vec2 vUV;
 uniform sampler2D uBase; uniform sampler2D uNM; uniform sampler2D uARM;
@@ -105,11 +106,14 @@ vec4 probeFace(int z, int f, vec3 fc){
 }
 // the light arriving from a direction's side of the sky: three faces weighted by the direction's squares
 vec4 probeDir(int z, vec3 d, vec3 fc){
-  float wx = d.x*d.x, wy = d.y*d.y, wz = d.z*d.z; float ws = wx + wy + wz + 1e-5;
-  vec4 sx = probeFace(z, d.x >= 0.0 ? 0 : 1, fc), sy = probeFace(z, d.y >= 0.0 ? 2 : 3, fc), sz = probeFace(z, d.z >= 0.0 ? 4 : 5, fc);
-  vec3 e = (sx.rgb*wx + sy.rgb*wy + sz.rgb*wz) / ws;
-  float ao = ((sx.a*wx + sy.a*wy + sz.a*wz) / ws - 0.5) * 2.0;
-  return vec4(e, clamp(ao, 0.0, 1.0));
+  float wx = d.x*d.x, wy = d.y*d.y, wz = d.z*d.z;
+  vec4 s = vec4(0.0);
+  float ws = 1e-5;
+  if (wx > 1e-4){ s += probeFace(z, d.x >= 0.0 ? 0 : 1, fc) * wx; ws += wx; }
+  if (wy > 1e-4){ s += probeFace(z, d.y >= 0.0 ? 2 : 3, fc) * wy; ws += wy; }
+  if (wz > 1e-4){ s += probeFace(z, d.z >= 0.0 ? 4 : 5, fc) * wz; ws += wz; }
+  s /= ws;
+  return vec4(s.rgb, clamp((s.a - 0.5) * 2.0, 0.0, 1.0));
 }
 // Curving sheets, thin vertical rays and a warm hem.
 vec3 aurora(vec3 d, float t){
@@ -156,6 +160,7 @@ void main(){
     c += vec3(1.0,0.96,0.88) * (smoothstep(0.99975, 0.9999, m) * 6.0 + pow(max(m,0.0), 400.0)*0.5 + pow(max(m,0.0), 16.0)*0.04);   // the moon, its halo, its wide light
     frag = vec4(encode(c), 1.0); return;
   }
+#ifdef ALLOW_DISCARD
   // Complementary ordered coverage. Discard only after shading derivatives have been evaluated.
   bool hideDetail = false;
   if (uDetailFade != 1.0){
@@ -165,6 +170,7 @@ void main(){
     float threshold = (float(4*a + b) + .5) / 16.0;
     hideDetail = uDetailFade > 0.0 ? threshold >= uDetailFade : threshold < -uDetailFade;
   }
+#endif
   vec2 uv = project();
   vec4 tx = texture(uBase, uv);
   vec3 alb = tx.rgb * uTint; float alpha = tx.a;
@@ -180,6 +186,7 @@ void main(){
     if (grass > .002) alb += textureGrad(uGrass,uv,ux,uy).rgb*uGrassTint*grass;
     if (rock > .002) alb += textureGrad(uRock,uv,ux,uy).rgb*uRockTint*rock;
   }
+#ifdef ALLOW_DISCARD
   if (uDebug == 9){ if (hideDetail) discard; frag = vec4(vec3(alpha), 1.0); return; }
   if (uAlphaTest == 1 && alpha < 0.5) discard;
   if (uDebug == 8){ if (hideDetail) discard; frag = vec4(alb, 1.0); return; }
@@ -188,6 +195,12 @@ void main(){
     vec3 u = alb * uEmis * uEmisColor;
     if (uAdditive == 1){ frag = vec4(encode(u * alpha), 1.0); return; }  // premultiplied: the blend adds it to what is behind
     frag = vec4(encode(u), alpha); return; }
+#else
+  if (uMode == 1){                                                   // unlit: sprites, backdrops
+    vec3 u = alb * uEmis * uEmisColor;
+    if (uAdditive == 1){ frag = vec4(encode(u * alpha), 1.0); return; }
+    frag = vec4(encode(u), alpha); return; }
+#endif
   vec3 N = nrm(vN), V = nrm(uEye - vP);
   if (dot(N, V) < 0.0) N = -N;
   float variance = 0.0;
@@ -215,7 +228,9 @@ void main(){
   // Broaden subpixel highlights so distant normal-mapped surfaces don't sparkle.
   vec3 nx = dFdx(N), ny = dFdy(N);
   variance += min(.24*(dot(nx,nx)+dot(ny,ny)),.16);
+#ifdef ALLOW_DISCARD
   if (hideDetail) discard;
+#endif
   int zone = zoneOf(vP + N*0.1);
   vec3 fc = clamp((vP - uZA[zone].xyz) / uZA[zone].w - 0.5, vec3(0.0), uZB[zone].xyz - 1.001);
   vec4 pr = probeDir(zone, N, fc);
@@ -235,36 +250,42 @@ void main(){
   float gvBase = sqrt(ndv*ndv*(1.0-a2) + a2);
   for (int i = 0; i < uLN; i++){
     float radius = uLP[i].w;
-    vec3 Ld; float dist = 0.0;
+    vec3 Ld; float q2 = 0.0;
     if (radius < 0.0) Ld = uLS[i].xyz;
     else {
       Ld = uLP[i].xyz - vP; float d2 = dot(Ld, Ld), limit = radius*2.5;
       if (d2 > limit*limit) continue;
-      dist = sqrt(d2); Ld /= max(dist, 1e-4);
+      Ld *= inversesqrt(max(d2, 1e-8));
+      q2 = d2 / max(radius*radius, 1e-6);
     }
     float ndl = dot(N, Ld); if (ndl <= 0.0) continue;
-    float q = dist / max(radius, 1e-3), q2 = q*q;                      // pow() of a negative base is undefined, and radius is -1 for the moon
-    float att = radius < 0.0 ? 1.0 : 1.0 / ((1.0 + q2*q2)*(1.0 + q2*q2));
-    vec3 Li = uLC[i].rgb * uLC[i].a * att;
     int slot = int(uLS[i].w);                                          // -1 means unshadowed, not slot zero
     float sh = slot >= 0 && slot < 4 && (uShadowMask & (1 << slot)) != 0 ? shadowAt(vP, N, ndl, slot) : 1.0;
+    if (sh <= 0.0) continue;
+    float q4 = q2*q2;
+    float att = radius < 0.0 ? 1.0 : 1.0 / ((1.0 + q4)*(1.0 + q4));
+    vec3 Li = uLC[i].rgb * uLC[i].a * att;
     if (i < uNDyn) E += Li * ndl * sh / PI;
     vec3 H = nrm(Ld + V); float ndh = max(dot(N, H), 0.0), vdh = clamp(dot(V, H), 0.0, 1.0);
     float dd = ndh*ndh*(a2 - 1.0) + 1.0; float D = a2/(PI*dd*dd);
     float gv = ndl*gvBase, gl = ndv*sqrt(ndl*ndl*(1.0-a2) + a2); float Gs = 0.5/max(gv + gl, 1e-5);
-    vec3 F = F0 + (1.0 - F0)*pow(1.0 - vdh, 5.0);                      // vdh is clamped: pow of a negative base would be a nan
+    float u = 1.0 - vdh, u2 = u*u;
+    vec3 F = F0 + (1.0 - F0)*(u2*u2*u);
     spec += D * Gs * F * ndl * sh * Li;
   }
   vec3 col = kd * E * mix(1.0, ao, 0.9) + fin(spec) * uSpecGain;
-  vec3 R = reflect(-V, N);
-  vec3 env;
-  if (zone == 0) env = textureLod(uEnv, skyUv(R), rough*6.0).rgb * uSkyGain;
-  else { vec3 prR = probeDir(zone, R, fc).rgb; env = prR*prR*EMAX*uProbeGain; }
-  env = fin(env);
-  float fres = pow(1.0 - ndv, 5.0);
+  float ndvInv = 1.0 - ndv, ndvInv2 = ndvInv*ndvInv;
+  float fres = ndvInv2*ndvInv2*ndvInv;
   vec3 kEnv = F0 * (1.0 - rough*0.75) + vec3(0.04)*fres*(1.0 - rough);
+  vec3 env = vec3(0.0);
+  if (uMode == 2 || max(kEnv.r, max(kEnv.g, kEnv.b)) > 0.001){
+    vec3 R = reflect(-V, N);
+    if (zone == 0) env = textureLod(uEnv, skyUv(R), rough*6.0).rgb * uSkyGain;
+    else { vec3 prR = probeDir(zone, R, fc).rgb; env = prR*prR*EMAX*uProbeGain; }
+    env = fin(env);
+  }
   col += env * kEnv * (0.4 + 0.6*ao) * 0.5;                            // the room in the gold: present, never glaring
-  if (uSheen > 0.0) col += uTint * uSheen * pow(1.0 - ndv, 3.0) * (E*0.6 + vec3(0.015));
+  if (uSheen > 0.0) col += uTint * uSheen * (ndvInv2*ndvInv) * (E*0.6 + vec3(0.015));
   col += alb * uEmis * uEmisColor;
   if (uDebug == 11){ frag = vec4(clamp(E*4.0, 0.0, 1.0), 1.0); return; }             // debug: the baked irradiance
   if (uDebug == 12){ frag = vec4(abs(N), 1.0); return; }                         // debug: the shaded normal
@@ -296,15 +317,17 @@ uniform vec4 uL[4]; uniform vec3 uLC[4]; uniform float uGain;
 out vec4 frag;
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes; vec3 acc = vec3(0.0);
-  const float decayRate = 0.94;
-  const float normWeight = (1.0 - decayRate) / (1.0 - pow(decayRate, 32.0));
+  const float decayRate = 0.91;
+  const int STEPS = 20;
+  const float normWeight = (1.0 - decayRate) / (1.0 - pow(decayRate, float(STEPS)));
   for (int i = 0; i < 4; i++){
     if (uL[i].w < 0.5) continue;
     float z = uL[i].z - 0.0015;
     // If the light is behind opaque geometry, it contributes nothing anywhere.
-    if (textureLod(uD, uL[i].xy, 0.0).x < z) continue;
-    vec2 d = uL[i].xy - uv, stp = d/32.0, p = uv; float decay = 1.0, sum = 0.0;
-    for (int k = 0; k < 32; k++){ p += stp; sum += step(z, textureLod(uD, p, 0.0).x)*decay; decay *= decayRate; }
+    if (all(greaterThanEqual(uL[i].xy, vec2(0.0))) && all(lessThanEqual(uL[i].xy, vec2(1.0))) &&
+        textureLod(uD, uL[i].xy, 0.0).x < z) continue;
+    vec2 d = uL[i].xy - uv, stp = d / float(STEPS), p = uv; float decay = 1.0, sum = 0.0;
+    for (int k = 0; k < STEPS; k++){ p += stp; sum += step(z, textureLod(uD, p, 0.0).x)*decay; decay *= decayRate; }
     acc += uLC[i] * uGain * sum * normWeight / (1.0 + dot(d, d)*16.0);
   }
   frag = vec4(acc, 1.0); })";
@@ -328,7 +351,7 @@ void main(){
   vec3 T = normalize(abs(N.z) < 0.9 ? cross(N, vec3(0,0,1)) : cross(N, vec3(1,0,0))); vec3 B = cross(N, T);
   vec2 dir = vec2(cos(ang),sin(ang));
   const mat2 rotate = mat2(-.7373688,.6754903,-.6754903,-.7373688);
-  float occ = 0.0; const int NS = 12;
+  float occ = 0.0; const int NS = 8;
   for (int i = 0; i < NS; i++){
     float r = uRadius * (0.3 + 0.7*float(i)/float(NS));
     vec3 s = P + (T*dir.x + B*dir.y + N*.7)*r*.6;
@@ -526,7 +549,7 @@ Renderer::~Renderer(){
     for (auto& t : m_texCache) glDeleteTextures(1, &t.second);
     if (m_env) glDeleteTextures(1, &m_env); if (m_probeTex) glDeleteTextures(1, &m_probeTex);
     for (GLuint* t : {&m_flatWhite, &m_flatNM, &m_flatARM, &m_flatGrey, &m_flatBlack}) if (*t) glDeleteTextures(1, t);
-    for (GLuint p : {pSurf, pDepth, pShaft, pSsao, pAoBlur, pBright, pBlur, pPost}) if (p) glDeleteProgram(p);
+    for (GLuint p : {m_surfOpaque.id, m_surfAlpha.id, pDepth, pShaft, pSsao, pAoBlur, pBright, pBlur, pPost}) if (p) glDeleteProgram(p);
     if (pReflection) glDeleteProgram(pReflection);
     if (m_fboReflection) glDeleteFramebuffers(1, &m_fboReflection);
     if (m_texReflection) glDeleteTextures(1, &m_texReflection);
@@ -553,36 +576,50 @@ GLuint Renderer::texFor(const CpuTex& t, const std::string& key, bool srgb){
     return tex;
 }
 
+bool Renderer::initSurfProg(SurfProg& sp, bool allowDiscard){
+    std::string fs = allowDiscard ? "#version 300 es\n#define ALLOW_DISCARD 1\n" : "#version 300 es\n";
+    fs += FS_SURF_BODY;
+    sp.id = gl_program(VS_SURF, fs.c_str());
+    if (!sp.id) return false;
+    auto L = [&](const char* n){ return glGetUniformLocation(sp.id, n); };
+    auto& u = sp.U;
+    u.vp = L("uVP"); u.m = L("uM"); u.base = L("uBase"); u.nm = L("uNM"); u.arm = L("uARM");
+    u.wind = {L("uWind")}; u.time = L("uTime");
+    sp.uDetailFade = L("uDetailFade");
+    sp.UR = {L("uReflectionStrength"), L("uView")};
+    u.hasnm = {L("uHasNM")}; u.hasarm = {L("uHasARM")}; u.tint = {L("uTint")};
+    u.scale = {L("uScale")}; u.proj = {L("uProj")}; u.mode = {L("uMode")};
+    u.opacity = {L("uOpacity")};
+    u.emis = {L("uEmis")}; u.emisColor = {L("uEmisColor")};
+    u.rough = {L("uRough")}; u.metal = {L("uMetal")}; u.sheen = {L("uSheen")};
+    u.inlay = {L("uInlay")}; u.additive = {L("uAdditive")}; u.inlayColor = {L("uInlayColor")};
+    u.inlayRough = {L("uInlayRough")}; u.alphaTest = {L("uAlphaTest")};
+    u.eye = L("uEye"); u.shadow = L("uShadow"); u.lvp = L("uLVP"); u.biasC = L("uBiasC"); u.biasS = L("uBiasS");
+    u.lp = L("uLP"); u.lc = L("uLC"); u.ls = L("uLS"); u.shadowMask = L("uShadowMask");
+    u.ln = L("uLN"); u.ndyn = L("uNDyn"); u.probes = L("uProbes"); u.probeTexel = L("uProbeTexel"); u.nzones = L("uNZones");
+    u.za = L("uZA"); u.zb = L("uZB"); u.zc = L("uZC"); u.zlo = L("uZLo"); u.zhi = L("uZHi");
+    u.env = L("uEnv"); u.moonDir = L("uMoonDir"); u.skyGain = L("uSkyGain");
+    sp.UT = {{L("uTerrain")},L("uGrass"),L("uRock"),L("uGrassNormal"),L("uRockNormal"),
+             {L("uGrassTint")},{L("uRockTint")},L("uAurora")};
+    u.fogIn = L("uFogIn"); u.fogOut = L("uFogOut"); u.fogInK = L("uFogInK"); u.fogOutK = L("uFogOutK");
+    u.enc = L("uEnc"); u.debug = L("uDebug"); u.specGain = L("uSpecGain"); u.probeGain = L("uProbeGain");
+    glUseProgram(sp.id);
+    glUniform1i(u.base, 0); glUniform1i(u.nm, 1); glUniform1i(u.arm, 2); glUniform1i(u.shadow, 3); glUniform1i(u.probes, 4); glUniform1i(u.env, 5);
+    glUniform1i(sp.UT.grass, 6); glUniform1i(sp.UT.rock, 7); glUniform1i(sp.UT.grassNormal, 8); glUniform1i(sp.UT.rockNormal, 9);
+    return true;
+}
+
 bool Renderer::init(const char* envHdrPath, int shadowSize){
     m_shadowSize = shadowSize;
     const char* exts = (const char*)glGetString(GL_EXTENSIONS);
     m_hdr = exts && strstr(exts, "EXT_color_buffer_float");
     m_aniso = exts && strstr(exts,"EXT_texture_filter_anisotropic");
-    pSurf = gl_program(VS_SURF, FS_SURF); pDepth = gl_program(VS_DEPTH, FS_DEPTH);
+    if (!initSurfProg(m_surfOpaque, false) || !initSurfProg(m_surfAlpha, true)) return false;
+    pDepth = gl_program(VS_DEPTH, FS_DEPTH);
     pShaft = gl_program(VS_POST, FS_SHAFT); pSsao = gl_program(VS_POST, FS_SSAO); pAoBlur = gl_program(VS_POST, FS_AOBLUR);
     pBright = gl_program(VS_POST, FS_BRIGHT); pBlur = gl_program(VS_POST, FS_BLUR); pPost = gl_program(VS_POST, FS_POST);
-    if (!pSurf || !pDepth || !pShaft || !pSsao || !pAoBlur || !pBright || !pBlur || !pPost) return false;
+    if (!pDepth || !pShaft || !pSsao || !pAoBlur || !pBright || !pBlur || !pPost) return false;
     auto L = [&](GLuint p, const char* n){ return glGetUniformLocation(p, n); };
-    U.vp = L(pSurf, "uVP"); U.m = L(pSurf, "uM"); U.base = L(pSurf, "uBase"); U.nm = L(pSurf, "uNM"); U.arm = L(pSurf, "uARM");
-    U.wind = {L(pSurf, "uWind")}; U.time = L(pSurf, "uTime");
-    uDetailFade = L(pSurf, "uDetailFade");
-    UR = {L(pSurf,"uReflectionStrength"), L(pSurf,"uView")};
-    U.hasnm = {L(pSurf, "uHasNM")}; U.hasarm = {L(pSurf, "uHasARM")}; U.tint = {L(pSurf, "uTint")};
-    U.scale = {L(pSurf, "uScale")}; U.proj = {L(pSurf, "uProj")}; U.mode = {L(pSurf, "uMode")};
-    U.opacity = {L(pSurf, "uOpacity")};
-    U.emis = {L(pSurf, "uEmis")}; U.emisColor = {L(pSurf, "uEmisColor")};
-    U.rough = {L(pSurf, "uRough")}; U.metal = {L(pSurf, "uMetal")}; U.sheen = {L(pSurf, "uSheen")};
-    U.inlay = {L(pSurf, "uInlay")}; U.additive = {L(pSurf, "uAdditive")}; U.inlayColor = {L(pSurf, "uInlayColor")};
-    U.inlayRough = {L(pSurf, "uInlayRough")}; U.alphaTest = {L(pSurf, "uAlphaTest")};
-    U.eye = L(pSurf, "uEye"); U.shadow = L(pSurf, "uShadow"); U.lvp = L(pSurf, "uLVP"); U.biasC = L(pSurf, "uBiasC"); U.biasS = L(pSurf, "uBiasS"); U.lp = L(pSurf, "uLP"); U.lc = L(pSurf, "uLC"); U.ls = L(pSurf, "uLS");
-    U.shadowMask = L(pSurf, "uShadowMask");
-    U.ln = L(pSurf, "uLN"); U.ndyn = L(pSurf, "uNDyn"); U.probes = L(pSurf, "uProbes"); U.probeTexel = L(pSurf, "uProbeTexel"); U.nzones = L(pSurf, "uNZones");
-    U.za = L(pSurf, "uZA"); U.zb = L(pSurf, "uZB"); U.zc = L(pSurf, "uZC"); U.zlo = L(pSurf, "uZLo"); U.zhi = L(pSurf, "uZHi");
-    U.env = L(pSurf, "uEnv"); U.moonDir = L(pSurf, "uMoonDir"); U.skyGain = L(pSurf, "uSkyGain");
-    UT = {{L(pSurf,"uTerrain")},L(pSurf,"uGrass"),L(pSurf,"uRock"),L(pSurf,"uGrassNormal"),L(pSurf,"uRockNormal"),
-          {L(pSurf,"uGrassTint")},{L(pSurf,"uRockTint")},L(pSurf,"uAurora")};
-    U.fogIn = L(pSurf, "uFogIn"); U.fogOut = L(pSurf, "uFogOut"); U.fogInK = L(pSurf, "uFogInK"); U.fogOutK = L(pSurf, "uFogOutK");
-    U.enc = L(pSurf, "uEnc"); U.debug = L(pSurf, "uDebug"); U.specGain = L(pSurf, "uSpecGain"); U.probeGain = L(pSurf, "uProbeGain");
     UD.lvp = L(pDepth, "uLVP"); UD.m = L(pDepth, "uM");
     UShaft.d = L(pShaft, "uD"); UShaft.res = L(pShaft, "uRes"); UShaft.l = L(pShaft, "uL"); UShaft.lc = L(pShaft, "uLC"); UShaft.gain = L(pShaft, "uGain");
     UAo.d = L(pSsao, "uD"); UAo.res = L(pSsao, "uRes"); UAo.proj = L(pSsao, "uProj"); UAo.radius = L(pSsao, "uRadius");
@@ -593,9 +630,6 @@ bool Renderer::init(const char* envHdrPath, int shadowSize){
     UP.exposure = L(pPost, "uExposure"); UP.bloom = L(pPost, "uBloom"); UP.kuwahara = L(pPost, "uKuwahara"); UP.grain = L(pPost, "uGrain");
     UP.debug = L(pPost, "uDebug"); UP.zn = L(pPost, "uZN"); UP.zf = L(pPost, "uZF"); UP.enc = L(pPost, "uEnc"); UP.aoStrength = L(pPost, "uAOStrength"); UP.shafts = L(pPost, "uShafts");
     UP.mask = L(pPost,"uMask"); UP.reflection = L(pPost,"uReflection"); UP.reflections = L(pPost,"uReflections");
-    glUseProgram(pSurf);
-    glUniform1i(U.base, 0); glUniform1i(U.nm, 1); glUniform1i(U.arm, 2); glUniform1i(U.shadow, 3); glUniform1i(U.probes, 4); glUniform1i(U.env, 5);
-    glUniform1i(UT.grass,6); glUniform1i(UT.rock,7); glUniform1i(UT.grassNormal,8); glUniform1i(UT.rockNormal,9);
     glUseProgram(pShaft); glUniform1i(UShaft.d, 0);
     glUseProgram(pSsao); glUniform1i(UAo.d, 0);
     glUseProgram(pAoBlur); glUniform1i(UAoBlur.t, 0); glUniform1i(UAoBlur.d, 1);
@@ -759,16 +793,23 @@ void Renderer::setStatic(const MeshBuilder& mb){
             m_reflectors.push_back(b.bounds);
         m_static.push_back(std::move(b)); cur.clear(); ends.clear(); chunkStart = 0;
     };
-    for (auto& o : order){
-        if (o.mat != curMat){ flush(); curMat = o.mat; }
-        const int offset = (int)cur.v.size();
-        if (offset > chunkStart && (o.cell != cell || offset - chunkStart == CHUNK_VERTS)){
-            ends.push_back(offset); chunkStart = offset;
+    for (size_t idx = 0; idx < order.size();){
+        const int mat = order[idx].mat;
+        size_t runEnd = idx + 1;
+        while (runEnd < order.size() && order[runEnd].mat == mat) ++runEnd;
+        curMat = mat;
+        cur.v.reserve((runEnd - idx) * 3);
+        for (; idx < runEnd; ++idx){
+            const auto& o = order[idx];
+            const int offset = (int)cur.v.size();
+            if (offset > chunkStart && (o.cell != cell || offset - chunkStart == CHUNK_VERTS)){
+                ends.push_back(offset); chunkStart = offset;
+            }
+            cell = o.cell;
+            cur.v.insert(cur.v.end(),mb.v.begin()+o.index,mb.v.begin()+o.index+3);
         }
-        cell = o.cell;
-        cur.v.insert(cur.v.end(),mb.v.begin()+o.index,mb.v.begin()+o.index+3);
+        flush();
     }
-    flush();
     if (!m_reflectors.empty() && !pReflection){
         pReflection = gl_program(VS_POST,FS_REFLECTION);
         if (!pReflection) return;
@@ -850,13 +891,16 @@ void Renderer::setDetails(std::span<const DetailGroup> groups){
 void Renderer::setFurniture(const std::vector<GModel>* models, const std::vector<GInstance>* inst){
     m_models = models; m_inst = inst;
     m_placements.clear(); m_primMatrices.clear();
+    m_modelInstances.clear(); m_blendInstances.clear();
     for (auto& cache : m_shadowCache) cache.valid = false;
     if (!models || !inst) return;
     m_placements.reserve(inst->size());
+    m_modelInstances.resize(models->size());
     size_t primCount = 0;
     for (const GInstance& fi : *inst) primCount += (*models)[fi.model].prims.size();
     m_primMatrices.reserve(primCount);
-    for (const GInstance& fi : *inst){
+    for (size_t ii = 0; ii < inst->size(); ++ii){
+        const GInstance& fi = (*inst)[ii];
         const GModel& gm = (*models)[fi.model];
         Placement place{{}, m_primMatrices.size()};
         M4 pm = gltfPlace(gm.cpu, fi.pos, fi.yaw, fi.h, fi.roll, fi.node);
@@ -865,6 +909,8 @@ void Renderer::setFurniture(const std::vector<GModel>* models, const std::vector
             place.bounds.add(pm.point({k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z}));
         for (const GPrim& p : gm.prims) m_primMatrices.push_back(M4::mul(pm, p.nm));
         m_placements.push_back(place);
+        m_modelInstances[fi.model].push_back((uint32_t)ii);
+        if (gm.hasBlend) m_blendInstances.push_back((uint32_t)ii);
     }
 }
 
@@ -887,39 +933,46 @@ void Renderer::setLights(const Light* lights, int count){
         if (!lights[i].dynamic) m_lightOrder.push_back(&lights[i]);
 }
 
-int Renderer::uploadLights(const Frustum& frustum){
+void Renderer::buildLights(const Frustum& frustum){
     int mask = 0, n = 0, ndyn = 0;
-    float lp[MAXL*4], lc[MAXL*4], ls[MAXL*4];
     for (const Light* light : m_lightOrder){
         const Light& L = *light;
         if (L.intensity == 0.f || (!L.directional && !frustum.intersects(L.pos,L.radius*2.5f))) continue;
         const int i = n++;
         if (L.dynamic) ++ndyn;
         if (L.shadow >= 0 && L.shadow < 4 && m_shadows[L.shadow].slot >= 0) mask |= 1 << L.shadow;
-        lp[i*4] = L.pos.x; lp[i*4+1] = L.pos.y; lp[i*4+2] = L.pos.z; lp[i*4+3] = L.directional ? -1.f : L.radius;
-        lc[i*4] = L.col.x; lc[i*4+1] = L.col.y; lc[i*4+2] = L.col.z; lc[i*4+3] = L.intensity;
-        ls[i*4] = L.dir.x; ls[i*4+1] = L.dir.y; ls[i*4+2] = L.dir.z; ls[i*4+3] = (float)L.shadow;
+        m_frame.lp[i*4] = L.pos.x; m_frame.lp[i*4+1] = L.pos.y; m_frame.lp[i*4+2] = L.pos.z; m_frame.lp[i*4+3] = L.directional ? -1.f : L.radius;
+        m_frame.lc[i*4] = L.col.x; m_frame.lc[i*4+1] = L.col.y; m_frame.lc[i*4+2] = L.col.z; m_frame.lc[i*4+3] = L.intensity;
+        m_frame.ls[i*4] = L.dir.x; m_frame.ls[i*4+1] = L.dir.y; m_frame.ls[i*4+2] = L.dir.z; m_frame.ls[i*4+3] = (float)L.shadow;
     }
-    glUniform4fv(U.lp, n, lp); glUniform4fv(U.lc, n, lc); glUniform4fv(U.ls, n, ls);
-    glUniform1i(U.ln, n); glUniform1i(U.ndyn, ndyn);
-    return mask;
+    m_frame.ln = n;
+    m_frame.ndyn = ndyn;
+    m_frame.shadowMask = m_debug == 9 ? 0 : mask;
+    m_frameStats.activeLights = n;
+}
+
+void Renderer::syncSurfZones(SurfProg& sp){
+    glUseProgram(sp.id);
+    glUniform4fv(sp.U.za, MAXZ, m_zoneZa); glUniform4fv(sp.U.zb, MAXZ, m_zoneZb); glUniform4fv(sp.U.zc, MAXZ, m_zoneZc);
+    glUniform4fv(sp.U.zlo, MAXZ, m_zoneZlo); glUniform4fv(sp.U.zhi, MAXZ, m_zoneZhi);
+    glUniform1i(sp.U.nzones, m_nzones);
+    glUniform2f(sp.U.probeTexel, 1.f/std::max(1, m_probes.w), 1.f/std::max(1, m_probes.h));
 }
 
 void Renderer::setZones(const Zone* zones, int count){
     m_nzones = std::min(count, MAXZ);
-    float za[MAXZ*4] = {}, zb[MAXZ*4] = {}, zc[MAXZ*4] = {}, zlo[MAXZ*4] = {}, zhi[MAXZ*4] = {};
+    std::memset(m_zoneZa, 0, sizeof m_zoneZa); std::memset(m_zoneZb, 0, sizeof m_zoneZb); std::memset(m_zoneZc, 0, sizeof m_zoneZc);
+    std::memset(m_zoneZlo, 0, sizeof m_zoneZlo); std::memset(m_zoneZhi, 0, sizeof m_zoneZhi);
     for (int i = 0; i < m_nzones; i++){
         for (auto& q : m_probes.grids) if (q.zone == i){
-            za[i*4] = q.mn.x; za[i*4+1] = q.mn.y; za[i*4+2] = q.mn.z; za[i*4+3] = q.spacing;
-            zb[i*4] = (float)q.nx; zb[i*4+1] = (float)q.ny; zb[i*4+2] = (float)q.nz; zb[i*4+3] = (float)q.x0; zc[i*4] = (float)q.y0;
+            m_zoneZa[i*4] = q.mn.x; m_zoneZa[i*4+1] = q.mn.y; m_zoneZa[i*4+2] = q.mn.z; m_zoneZa[i*4+3] = q.spacing;
+            m_zoneZb[i*4] = (float)q.nx; m_zoneZb[i*4+1] = (float)q.ny; m_zoneZb[i*4+2] = (float)q.nz; m_zoneZb[i*4+3] = (float)q.x0; m_zoneZc[i*4] = (float)q.y0;
         }
-        zlo[i*4] = zones[i].mn.x; zlo[i*4+1] = zones[i].mn.y; zlo[i*4+2] = zones[i].mn.z;
-        zhi[i*4] = zones[i].mx.x; zhi[i*4+1] = zones[i].mx.y; zhi[i*4+2] = zones[i].mx.z;
+        m_zoneZlo[i*4] = zones[i].mn.x; m_zoneZlo[i*4+1] = zones[i].mn.y; m_zoneZlo[i*4+2] = zones[i].mn.z;
+        m_zoneZhi[i*4] = zones[i].mx.x; m_zoneZhi[i*4+1] = zones[i].mx.y; m_zoneZhi[i*4+2] = zones[i].mx.z;
     }
-    glUseProgram(pSurf);
-    glUniform4fv(U.za, MAXZ, za); glUniform4fv(U.zb, MAXZ, zb); glUniform4fv(U.zc, MAXZ, zc); glUniform4fv(U.zlo, MAXZ, zlo); glUniform4fv(U.zhi, MAXZ, zhi);
-    glUniform1i(U.nzones, m_nzones);
-    glUniform2f(U.probeTexel, 1.f/std::max(1, m_probes.w), 1.f/std::max(1, m_probes.h));
+    syncSurfZones(m_surfOpaque);
+    syncSurfZones(m_surfAlpha);
 }
 
 void Renderer::setShadows(std::span<const Shadow> slots){
@@ -932,68 +985,174 @@ void Renderer::setDebug(int mode){
     m_debug = mode;
 }
 
+void Renderer::syncSurfFrame(SurfProg& sp){
+    sp.syncedFrame = m_frameId;
+    auto& u = sp.U;
+    const Grade& g = m_frame.g;
+    glUniformMatrix4fv(u.vp, 1, false, m_frame.vp.m);
+    if (m_frame.reflections) glUniformMatrix4fv(sp.UR.view, 1, false, m_frame.view.m);
+    glUniform1f(u.time, m_frame.time);
+    if (sp.uDetailFade >= 0) glUniform1f(sp.uDetailFade, 1.f);
+    glUniform3f(u.eye, m_frame.cam.pos.x, m_frame.cam.pos.y, m_frame.cam.pos.z);
+    glUniform3f(u.fogIn, g.fogIndoor.x, g.fogIndoor.y, g.fogIndoor.z);
+    glUniform3f(u.fogOut, g.fogOutdoor.x, g.fogOutdoor.y, g.fogOutdoor.z);
+    glUniform1f(u.fogInK, g.fogIndoorK); glUniform1f(u.fogOutK, g.fogOutdoorK);
+    glUniform1i(u.debug, m_debug >= 6 ? m_debug : 0);
+    glUniform1f(u.enc, m_hdr ? 0.f : 1.f);
+    glUniform1f(u.specGain, 0.6f);
+    glUniform1f(u.probeGain, g.probeGain);
+    glUniform1f(u.skyGain, g.skyGain);
+    glUniform1f(sp.UT.aurora, g.aurora);
+    glUniform3f(u.moonDir, g.moonDir.x, g.moonDir.y, g.moonDir.z);
+    glUniform4fv(u.lp, m_frame.ln, m_frame.lp);
+    glUniform4fv(u.lc, m_frame.ln, m_frame.lc);
+    glUniform4fv(u.ls, m_frame.ln, m_frame.ls);
+    glUniform1i(u.ln, m_frame.ln);
+    glUniform1i(u.ndyn, m_frame.ndyn);
+    glUniform1i(u.shadowMask, m_frame.shadowMask);
+    glUniformMatrix4fv(u.lvp, 4, false, m_frame.lvp);
+    glUniform4fv(u.biasC, 1, m_frame.bc);
+    glUniform4fv(u.biasS, 1, m_frame.bs);
+}
+
+void Renderer::useSurface(bool allowDiscard){
+    SurfProg* target = allowDiscard ? &m_surfAlpha : &m_surfOpaque;
+    if (m_surf == target && target->syncedFrame == m_frameId) return;
+    if (m_surf != target){
+        m_surf = target;
+        glUseProgram(target->id);
+        m_boundMat = -1;
+        m_boundAlphaTest = -1;
+        ++m_frameStats.progSwitches;
+    }
+    if (target->syncedFrame != m_frameId) syncSurfFrame(*target);
+}
+
+void Renderer::resetDrawState(){
+    std::fill(std::begin(m_boundTex), std::end(m_boundTex), 0u);
+    m_boundVao = 0;
+    m_blendMode = -1;
+    m_boundMat = -1;
+    m_boundAlphaTest = -1;
+    m_surf = nullptr;
+}
+
+void Renderer::bindTex(int unit, GLuint tex){
+    if (m_boundTex[unit] == tex) return;
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    m_boundTex[unit] = tex;
+    ++m_frameStats.texBinds;
+}
+
+void Renderer::bindVao(GLuint vao){
+    if (m_boundVao == vao) return;
+    glBindVertexArray(vao);
+    m_boundVao = vao;
+    ++m_frameStats.vaoBinds;
+}
+
+void Renderer::setBlendAdditive(bool additive){
+    const int mode = additive ? 1 : 0;
+    if (m_blendMode == mode) return;
+    glBlendFunc(additive ? GL_ONE : GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    m_blendMode = mode;
+}
+
 void Renderer::applyMaterial(int mat, bool alphaTest){
+    if (m_boundMat == mat && m_boundAlphaTest == (int)alphaTest) return;
+    m_boundMat = mat;
+    m_boundAlphaTest = (int)alphaTest;
+    ++m_frameStats.matApplies;
+    auto& u = m_surf->U;
+    auto& ut = m_surf->UT;
     const MatDef& d = matDef(mat);
     const auto& gpu = m_materialTextures[mat];
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, gpu.base);
-    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, gpu.nm ? gpu.nm : flat(m_flatNM, 0.5f, 0.5f, 1.f));
-    glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, gpu.arm ? gpu.arm : flat(m_flatARM, 1.f, 0.6f, 0.f));
-    U.hasnm.set(gpu.nm != 0); U.hasarm.set(gpu.arm != 0);
-    U.wind.set(d.wind);
-    U.opacity.set(0.f);
-    U.tint.set(d.tint); U.scale.set(d.scale); U.proj.set(d.proj); U.mode.set(d.mode);
+    bindTex(0, gpu.base);
+    bindTex(1, gpu.nm ? gpu.nm : flat(m_flatNM, 0.5f, 0.5f, 1.f));
+    bindTex(2, gpu.arm ? gpu.arm : flat(m_flatARM, 1.f, 0.6f, 0.f));
+    u.hasnm.set(gpu.nm != 0); u.hasarm.set(gpu.arm != 0);
+    u.wind.set(d.wind);
+    u.opacity.set(0.f);
+    u.tint.set(d.tint); u.scale.set(d.scale); u.proj.set(d.proj); u.mode.set(d.mode);
     const bool terrain = d.terrainGrass >= 0 && d.terrainRock >= 0;
-    UT.active.set(terrain);
+    ut.active.set(terrain);
     if (terrain){
         const auto& grass = m_materialTextures[d.terrainGrass]; const auto& rock = m_materialTextures[d.terrainRock];
-        glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,grass.base);
-        glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D,rock.base);
-        glActiveTexture(GL_TEXTURE8); glBindTexture(GL_TEXTURE_2D,grass.nm);
-        glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D,rock.nm);
-        UT.grassTint.set(matDef(d.terrainGrass).tint); UT.rockTint.set(matDef(d.terrainRock).tint);
+        bindTex(6, grass.base);
+        bindTex(7, rock.base);
+        bindTex(8, grass.nm);
+        bindTex(9, rock.nm);
+        ut.grassTint.set(matDef(d.terrainGrass).tint); ut.rockTint.set(matDef(d.terrainRock).tint);
     }
-    U.emis.set(d.emis); U.emisColor.set({1.f,1.f,1.f});
-    U.rough.set(d.rough); U.metal.set(d.metal); U.sheen.set(d.sheen);
-    U.inlay.set(d.inlay != nullptr); U.inlayColor.set(d.inlayColor); U.inlayRough.set(d.inlayRough);
-    U.alphaTest.set(alphaTest);
+    u.emis.set(d.emis); u.emisColor.set({1.f,1.f,1.f});
+    u.rough.set(d.rough); u.metal.set(d.metal); u.sheen.set(d.sheen);
+    u.inlay.set(d.inlay != nullptr); u.inlayColor.set(d.inlayColor); u.inlayRough.set(d.inlayRough);
+    u.alphaTest.set(alphaTest);
     // how this material blends, should it be drawn in a blended pass
-    glBlendFunc(d.additive ? GL_ONE : GL_SRC_ALPHA, d.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
-    U.additive.set(d.additive);
+    setBlendAdditive(d.additive);
+    u.additive.set(d.additive);
 }
 
 void Renderer::drawStatic(int pass, const Frustum& frustum, bool reflections){
     if (m_debug == 14) return;
-    M4 id; glUniformMatrix4fv(U.m, 1, false, id.m);
+    M4 id;
     float strength = 0.f;
+    SurfProg* lastSurf = nullptr;
     for (auto& b : m_static){
         if (!m_materialTextures[b.mat].base || !frustum.intersects(b.bounds)) continue;
         const MatDef& d = matDef(b.mat);
         if (pass == 2 ? d.mode != MM_SKY : pass == 1 ? d.mode != MM_GLASS : d.mode == MM_GLASS || d.mode == MM_SKY) continue;
+        const bool allowDiscard = (m_debug == 8 || m_debug == 9) || d.alphaCoverage;
+        useSurface(allowDiscard);
+        if (m_surf != lastSurf){
+            if (lastSurf && strength != 0.f){ glUniform1f(lastSurf->UR.strength, 0.f); strength = 0.f; }
+            glUniformMatrix4fv(m_surf->U.m, 1, false, id.m);
+            lastSurf = m_surf;
+        }
         applyMaterial(b.mat,d.alphaCoverage);
-        if (reflections && strength != d.reflection){ strength = d.reflection; glUniform1f(UR.strength,strength); }
-        if (b.chunks.size() > 1) drawChunks(b.buf.vao,b.chunks,frustum,false);
-        else { glBindVertexArray(b.buf.vao); glDrawArrays(GL_TRIANGLES,0,b.buf.count); }
+        if (reflections && strength != d.reflection){ strength = d.reflection; glUniform1f(m_surf->UR.strength,strength); }
+        if (b.chunks.size() > 1){
+            const int prevDraws = m_frameStats.drawCalls;
+            drawChunks(b.buf.vao,b.chunks,frustum,false);
+            m_frameStats.staticDraws += m_frameStats.drawCalls - prevDraws;
+        } else {
+            bindVao(b.buf.vao);
+            glDrawArrays(GL_TRIANGLES,0,b.buf.count);
+            ++m_frameStats.drawCalls; ++m_frameStats.staticDraws;
+            m_frameStats.triangles += b.buf.count / 3;
+        }
     }
-    if (strength != 0.f) glUniform1f(UR.strength,0.f);
+    if (lastSurf && strength != 0.f) glUniform1f(lastSurf->UR.strength,0.f);
 }
 
 void Renderer::drawDetails(const Frustum& frustum, V3 eye){
     if (m_details.empty() || m_debug == 14) return;
-    M4 id; glUniformMatrix4fv(U.m,1,false,id.m);
-    glBindVertexArray(m_detailBuffer.vao);
-    int material = -1;
+    M4 id;
+    bindVao(m_detailBuffer.vao);
     float boundFade = 1.f;
+    SurfProg* lastSurf = nullptr;
     auto draw = [&](DetailRange range, float fade){
         if (range.count == 0) return;
-        if (fade != boundFade){ glUniform1f(uDetailFade,fade); boundFade = fade; }
         for (int i = range.first; i < range.first + range.count; ++i){
             const auto& piece = m_detailDraws[i];
             if (!m_materialTextures[piece.mat].base) continue;
-            if (piece.mat != material){
-                material = piece.mat;
-                applyMaterial(material,matDef(material).alphaCoverage);
+            const bool alphaCov = matDef(piece.mat).alphaCoverage;
+            const bool allowDiscard = (m_debug == 8 || m_debug == 9) || alphaCov || fade != 1.f;
+            useSurface(allowDiscard);
+            if (m_surf != lastSurf){
+                glUniformMatrix4fv(m_surf->U.m, 1, false, id.m);
+                if (m_surf->uDetailFade >= 0) glUniform1f(m_surf->uDetailFade, fade);
+                boundFade = fade;
+                lastSurf = m_surf;
+            } else if (fade != boundFade){
+                if (m_surf->uDetailFade >= 0) glUniform1f(m_surf->uDetailFade, fade);
+                boundFade = fade;
             }
+            applyMaterial(piece.mat, alphaCov);
             glDrawArrays(GL_TRIANGLES,piece.first,piece.count);
+            ++m_frameStats.drawCalls; ++m_frameStats.detailDraws;
+            m_frameStats.triangles += piece.count / 3;
         }
     };
     for (const Detail& d : m_details){
@@ -1009,66 +1168,117 @@ void Renderer::drawDetails(const Frustum& frustum, V3 eye){
             draw(d.farDraws,t-1.f);
         }
     }
-    if (boundFade != 1.f) glUniform1f(uDetailFade,1.f);
+    if (lastSurf && lastSurf->uDetailFade >= 0 && boundFade != 1.f) glUniform1f(lastSurf->uDetailFade,1.f);
 }
 
 void Renderer::drawDetailShadows(const Frustum& frustum){
     if (m_details.empty()) return;
-    glBindVertexArray(m_detailBuffer.vao);
+    bindVao(m_detailBuffer.vao);
     for (const Detail& d : m_details) if (d.shadow.count && frustum.intersects(d.shadowBounds)){
         glDrawArrays(GL_TRIANGLES,d.shadow.first,d.shadow.count);
         ++m_shadowStats.draws;
         m_shadowStats.elements += d.shadow.count;
+        ++m_frameStats.drawCalls; ++m_frameStats.shadowDraws;
+        m_frameStats.shadowTriangles += d.shadow.count / 3;
     }
 }
 
 void Renderer::drawFurniture(int pass, const Frustum& frustum, const std::function<bool(int)>& visible){
     if (!m_models || !m_inst || m_debug == 13) return;
-    if (pass >= 0){ U.wind.set(0.f); UT.active.set(0); }
-    for (size_t ii = 0; ii < m_inst->size(); ii++){
-        if (visible && !visible((int)ii)) continue;
-        const GInstance& fi = (*m_inst)[ii]; const GModel& gm = (*m_models)[fi.model];
-        if (!gm.ok) continue;
-        if (pass < 0 && !fi.castShadow) continue;                               // a lamp does not shadow its own light
-        const Placement& place = m_placements[ii];
-        if (!frustum.intersects(place.bounds)) continue;
+    if (pass >= 0){
+        useSurface(m_debug == 8 || m_debug == 9);
+        m_surf->U.wind.set(0.f); m_surf->UT.active.set(0); m_surf->U.additive.set(0);
+        m_boundMat = -1; m_boundAlphaTest = -1;
+    }
+    auto setupPrim = [&](const GMat& mt){
+        auto& u = m_surf->U;
+        const float em = mt.cpu.emis[0] + mt.cpu.emis[1] + mt.cpu.emis[2];
+        bindTex(0, (mt.base && !mt.cpu.glow) ? mt.base : flat(m_flatWhite, 1.f, 1.f, 1.f));   // a lamp's glass is white: its own texture is the dark pane
+        bindTex(1, mt.nm ? mt.nm : flat(m_flatNM, 0.5f, 0.5f, 1.f));
+        bindTex(2, mt.arm ? mt.arm : flat(m_flatARM, 1.f, 0.6f, 0.f));
+        u.hasnm.set(mt.nm != 0); u.hasarm.set(mt.arm != 0);
+        u.opacity.set(mt.cpu.baseFactor[3]);
+        u.scale.set(1.f); u.proj.set(PR_UV);
+        const bool lamp = mt.cpu.glow;
+        u.mode.set(mt.cpu.flame ? MM_UNLIT : (mt.cpu.blend && !lamp ? MM_GLASS : (em > 0.01f || lamp ? MM_EMISSIVE : MM_SURF)));
+        u.emis.set(mt.cpu.flame ? 1.3f : (lamp ? 0.85f : em * 0.9f));
+        u.emisColor.set({lamp ? 1.f : (mt.cpu.emis[0] > 0.f ? mt.cpu.emis[0] : 1.f), lamp ? 0.72f : (mt.cpu.emis[1] > 0.f ? mt.cpu.emis[1] : 1.f), lamp ? 0.42f : (mt.cpu.emis[2] > 0.f ? mt.cpu.emis[2] : 1.f)});
+        u.inlay.set(0); u.alphaTest.set(0);
+        return em;
+    };
+    auto setInstanceDye = [&](const GMat& mt, const GInstance& fi, float em){
+        auto& u = m_surf->U;
+        const V3 dye = em > 0.01f ? V3{1.f,1.f,1.f} : fi.dye;
+        u.tint.set({mt.cpu.baseFactor[0]*dye.x,mt.cpu.baseFactor[1]*dye.y,mt.cpu.baseFactor[2]*dye.z});
+        const bool cloth = fi.dye.x < 0.99f || fi.dye.y < 0.99f || fi.dye.z < 0.99f;      // a dyed scan is upholstery: its own roughness map is for the cloth it was
+        u.rough.set(cloth ? 0.78f : -1.f); u.metal.set(cloth ? 0.f : -1.f); u.sheen.set(cloth ? 0.3f : 0.f);
+    };
+    auto drawPrim = [&](const GPrim& p, bool shadow){
+        if (p.ibo) glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0); else glDrawArrays(GL_TRIANGLES, 0, p.count);
+        ++m_frameStats.drawCalls;
+        if (shadow){
+            ++m_shadowStats.draws; m_shadowStats.elements += p.count;
+            ++m_frameStats.shadowDraws; m_frameStats.shadowTriangles += p.count / 3;
+        } else {
+            ++m_frameStats.furnitureDraws; m_frameStats.triangles += p.count / 3;
+        }
+    };
+    if (pass == 1){
+        for (uint32_t ii : m_blendInstances){
+            if (visible && !visible((int)ii)) continue;
+            const GInstance& fi = (*m_inst)[ii]; const GModel& gm = (*m_models)[fi.model];
+            if (!gm.ok) continue;
+            const Placement& place = m_placements[ii];
+            if (!frustum.intersects(place.bounds)) continue;
+            for (size_t i = 0; i < gm.prims.size(); ++i){
+                const GPrim& p = gm.prims[i];
+                const GMat& mt = gm.mats[p.mat];
+                if (!mt.cpu.blend) continue;
+                const float em = setupPrim(mt);
+                setInstanceDye(mt, fi, em);
+                glUniformMatrix4fv(m_surf->U.m, 1, false, m_primMatrices[place.matrixStart + i].m);
+                bindVao(p.vao);
+                drawPrim(p, false);
+            }
+        }
+        return;
+    }
+    for (size_t mi = 0; mi < m_modelInstances.size(); ++mi){
+        const auto& instances = m_modelInstances[mi];
+        if (instances.empty()) continue;
+        const GModel& gm = (*m_models)[mi];
+        if (!gm.ok || (pass == 0 && !gm.hasOpaque)) continue;
+        m_visibleInstances.clear();
+        for (uint32_t ii : instances){
+            if (visible && !visible((int)ii)) continue;
+            if (pass < 0 && !(*m_inst)[ii].castShadow) continue;                      // a lamp does not shadow its own light
+            if (frustum.intersects(m_placements[ii].bounds)) m_visibleInstances.push_back(ii);
+        }
+        if (m_visibleInstances.empty()) continue;
         for (size_t i = 0; i < gm.prims.size(); ++i){
             const GPrim& p = gm.prims[i];
             const GMat& mt = gm.mats[p.mat];
-            bool blend = mt.cpu.blend;
-            if (pass == 0 && blend) continue; if (pass == 1 && !blend) continue;
-            if (pass < 0 && (blend || mt.cpu.flame)) continue;                  // the shadow pass: opaque only
-            glUniformMatrix4fv(pass < 0 ? UD.m : U.m, 1, false, m_primMatrices[place.matrixStart + i].m);
+            if (mt.cpu.blend || (pass < 0 && mt.cpu.flame)) continue;                  // the shadow pass: opaque only
+            bindVao(p.vao);
             if (pass < 0){
-                glBindVertexArray(p.vao);
-                if (p.ibo) glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0); else glDrawArrays(GL_TRIANGLES, 0, p.count);
-                ++m_shadowStats.draws; m_shadowStats.elements += p.count;
+                for (uint32_t ii : m_visibleInstances){
+                    glUniformMatrix4fv(UD.m, 1, false, m_primMatrices[m_placements[ii].matrixStart + i].m);
+                    drawPrim(p, true);
+                }
                 continue;
             }
-            float em = mt.cpu.emis[0] + mt.cpu.emis[1] + mt.cpu.emis[2];
-            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, (mt.base && !mt.cpu.glow) ? mt.base : flat(m_flatWhite, 1.f, 1.f, 1.f));   // a lamp's glass is white: its own texture is the dark pane
-            glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, mt.nm ? mt.nm : flat(m_flatNM, 0.5f, 0.5f, 1.f));
-            glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, mt.arm ? mt.arm : flat(m_flatARM, 1.f, 0.6f, 0.f));
-            U.hasnm.set(mt.nm != 0); U.hasarm.set(mt.arm != 0);
-            const V3 dye = em > 0.01f ? V3{1.f,1.f,1.f} : fi.dye;
-            U.tint.set({mt.cpu.baseFactor[0]*dye.x,mt.cpu.baseFactor[1]*dye.y,mt.cpu.baseFactor[2]*dye.z});
-            U.opacity.set(mt.cpu.baseFactor[3]);
-            U.scale.set(1.f); U.proj.set(PR_UV);
-            bool lamp = mt.cpu.glow;
-            U.mode.set(mt.cpu.flame ? MM_UNLIT : (blend && !lamp ? MM_GLASS : (em > 0.01f || lamp ? MM_EMISSIVE : MM_SURF)));
-            U.emis.set(mt.cpu.flame ? 1.3f : (lamp ? 0.85f : em * 0.9f));
-            U.emisColor.set({lamp ? 1.f : (mt.cpu.emis[0] > 0.f ? mt.cpu.emis[0] : 1.f), lamp ? 0.72f : (mt.cpu.emis[1] > 0.f ? mt.cpu.emis[1] : 1.f), lamp ? 0.42f : (mt.cpu.emis[2] > 0.f ? mt.cpu.emis[2] : 1.f)});
-            bool cloth = fi.dye.x < 0.99f || fi.dye.y < 0.99f || fi.dye.z < 0.99f;      // a dyed scan is upholstery: its own roughness map is for the cloth it was
-            U.rough.set(cloth ? 0.78f : -1.f); U.metal.set(cloth ? 0.f : -1.f); U.sheen.set(cloth ? 0.3f : 0.f); U.inlay.set(0); U.alphaTest.set(0);
-            glBindVertexArray(p.vao);
-            if (p.ibo) glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, 0); else glDrawArrays(GL_TRIANGLES, 0, p.count);
+            const float em = setupPrim(mt);
+            for (uint32_t ii : m_visibleInstances){
+                setInstanceDye(mt, (*m_inst)[ii], em);
+                glUniformMatrix4fv(m_surf->U.m, 1, false, m_primMatrices[m_placements[ii].matrixStart + i].m);
+                drawPrim(p, false);
+            }
         }
     }
 }
 
 void Renderer::drawChunks(GLuint vao, const std::vector<Chunk>& chunks, const Frustum& frustum, bool shadow){
     // Merge across short gaps: submitting one extra chunk is cheaper than another WebGL draw.
-    bool bound = false;
     const size_t n = chunks.size();
     for (size_t i = 0; i < n;){
         if (!frustum.intersects(chunks[i].bounds)){ ++i; continue; }
@@ -1079,14 +1289,33 @@ void Renderer::drawChunks(GLuint vao, const std::vector<Chunk>& chunks, const Fr
             ++i;
         }
         const int elements = chunks[last].end - start;
-        if (!bound){ glBindVertexArray(vao); bound = true; }
+        bindVao(vao);
         glDrawArrays(GL_TRIANGLES, start, elements);
-        if (shadow){ ++m_shadowStats.draws; m_shadowStats.elements += elements; }
+        ++m_frameStats.drawCalls;
+        if (shadow){
+            ++m_shadowStats.draws; m_shadowStats.elements += elements;
+            ++m_frameStats.shadowDraws; m_frameStats.shadowTriangles += elements / 3;
+        } else {
+            m_frameStats.triangles += elements / 3;
+        }
     }
 }
 
 void Renderer::uploadDynamic(const MeshBuilder& dyn, const DynRanges& r, bool shadowBounds){
     int n = std::max(r.total, 0);
+    m_dynShadowDirty = false;
+    if (shadowBounds){
+        const size_t castCount = (size_t)std::max(r.cast, 0);
+        const bool sameCast = castCount == m_lastCastVerts.size() &&
+            (castCount == 0 || std::memcmp(m_lastCastVerts.data(), dyn.v.data(), castCount * sizeof(Vert)) == 0);
+        if (!sameCast){
+            m_dynShadowDirty = true;
+            m_lastCastVerts.assign(dyn.v.begin(), dyn.v.begin() + castCount);
+        }
+    } else if (!m_lastCastVerts.empty()){
+        m_lastCastVerts.clear();
+        m_dynShadowDirty = true;
+    }
     m_dynShadowBounds.assign(shadowBounds ? (r.cast + CHUNK_VERTS - 1) / CHUNK_VERTS : 0, {});
     for (size_t i=0;i<m_dynShadowBounds.size();++i)
         m_dynShadowBounds[i].end = std::min(r.cast,(int)(i+1)*CHUNK_VERTS);
@@ -1096,6 +1325,7 @@ void Renderer::uploadDynamic(const MeshBuilder& dyn, const DynRanges& r, bool sh
         glGenVertexArrays(1, &m_dynVao); glGenBuffers(1, &m_dynVbo);
         if (!m_dynIbo) glGenBuffers(1, &m_dynIbo);
         glBindVertexArray(m_dynVao); glBindBuffer(GL_ARRAY_BUFFER, m_dynVbo);
+        m_boundVao = m_dynVao;
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)m_dynCap * sizeof(Vert), nullptr, GL_STREAM_DRAW);
         GLsizei st = sizeof(Vert);
         glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, st, (void*)0);
@@ -1104,6 +1334,7 @@ void Renderer::uploadDynamic(const MeshBuilder& dyn, const DynRanges& r, bool sh
         glEnableVertexAttribArray(3); glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, st, (void*)32);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_dynIbo);
         glBindVertexArray(0);
+        m_boundVao = 0;
     }
     if (!m_dynVao) return;
     glBindBuffer(GL_ARRAY_BUFFER, m_dynVbo);
@@ -1152,20 +1383,24 @@ void Renderer::uploadDynamic(const MeshBuilder& dyn, const DynRanges& r, bool sh
     }
     if (m_dynIndexScratch != m_dynIndices){
         m_dynIndices.swap(m_dynIndexScratch);
-        glBindVertexArray(m_dynVao);
+        bindVao(m_dynVao);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER,total*sizeof(uint32_t),m_dynIndices.data(),GL_STREAM_DRAW);
     }
 }
 
 void Renderer::drawDynamic(int which){
     if (!m_dynVao || m_debug == 12) return;
-    glBindVertexArray(m_dynVao);
-    { M4 id; glUniformMatrix4fv(U.m, 1, false, id.m); }                          // the mesh is built in world space
+    const bool allowDiscard = (which == 1) || m_debug == 8 || m_debug == 9;
+    useSurface(allowDiscard);
+    bindVao(m_dynVao);
+    { M4 id; glUniformMatrix4fv(m_surf->U.m, 1, false, id.m); }                  // the mesh is built in world space
     for (auto& b : m_dynBuckets){
         if (b.range != which) continue;
         applyMaterial(b.mat,which == 1);
         if (b.indexed) glDrawElements(GL_TRIANGLES,b.count,GL_UNSIGNED_INT,(void*)((size_t)b.start*sizeof(uint32_t)));
         else glDrawArrays(GL_TRIANGLES,b.start,b.count);
+        ++m_frameStats.drawCalls; ++m_frameStats.dynamicDraws;
+        m_frameStats.triangles += b.count / 3;
     }
 }
 
@@ -1201,7 +1436,11 @@ Renderer::PixelRect Renderer::dynamicShadowRect(const M4& vp,const Frustum& frus
 
 void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRanges& r, float time, const Grade& g, const std::function<bool(int)>& furnitureVisible){
     if (m_w <= 0) return;
+    const auto drawStart = std::chrono::steady_clock::now();
+    ++m_frameId;
+    resetDrawState();
     m_shadowStats = {};
+    m_frameStats = {};
     const float zn = 0.05f, zf = 320.f;
     M4 view = M4::lookAt(cam.pos, cam.at, V3(0, 1, 0));
     M4 proj = M4::perspective(cam.fov, (float)m_w / (float)m_h, zn, zf);
@@ -1209,13 +1448,15 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
     const Frustum cameraFrustum(vp);
     const bool reflections = g.reflections && pReflection && (m_debug == 0 || m_debug == 19) &&
         std::any_of(m_reflectors.begin(),m_reflectors.end(),[&](const Bounds& b){ return cameraFrustum.intersects(b); });
-    glUseProgram(pSurf);
-    int shadowMask = uploadLights(cameraFrustum);
-    if (m_debug == 9) shadowMask = 0;
+    m_frameStats.reflections = reflections;
+    m_frame.view = view; m_frame.vp = vp; m_frame.time = time; m_frame.cam = cam; m_frame.g = g; m_frame.reflections = reflections;
+    buildLights(cameraFrustum);
+    const int shadowMask = m_frame.shadowMask;
     if (m_debug != 12) uploadDynamic(dynamic, r, shadowMask != 0);
     // ---- shadow maps
     if (shadowMask){
         glUseProgram(pDepth);
+        ++m_frameStats.progSwitches;
         glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_CULL_FACE);
         glViewport(0, 0, m_shadowSize, m_shadowSize);
         M4 id;
@@ -1244,8 +1485,13 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
                 cache.lvp = s.lvp;
                 cache.valid = true;
             } else ++m_shadowStats.reused;
-            PixelRect dirty = rebuild ? PixelRect{0,0,m_shadowSize,m_shadowSize} : cache.dynamicRect;
-            dirty.include(dynamicRect);
+            PixelRect dirty;
+            if (rebuild){
+                dirty = {0,0,m_shadowSize,m_shadowSize};
+            } else if (m_dynShadowDirty || dynamicRect != cache.dynamicRect){
+                dirty = cache.dynamicRect;
+                dirty.include(dynamicRect);
+            }
             if (dirty.empty()) continue;
             // Restore the static depth only under the old and new caster footprints.
             glBindFramebuffer(GL_READ_FRAMEBUFFER,cache.fbo);
@@ -1268,28 +1514,16 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); glDisable(GL_BLEND);
     glClearColor(0.f, m_debug == 11 ? 0.5f : 0.f, 0.f, reflections ? 0.f : 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glUseProgram(pSurf);
-    glUniformMatrix4fv(U.vp, 1, false, vp.m);
-    if (reflections) glUniformMatrix4fv(UR.view,1,false,view.m);
-    glUniform1f(U.time, time);
-    glUniform1f(uDetailFade,1.f);
-    glUniform3f(U.eye, cam.pos.x, cam.pos.y, cam.pos.z);
-    glUniform3f(U.fogIn, g.fogIndoor.x, g.fogIndoor.y, g.fogIndoor.z); glUniform3f(U.fogOut, g.fogOutdoor.x, g.fogOutdoor.y, g.fogOutdoor.z);
-    glUniform1f(U.fogInK, g.fogIndoorK); glUniform1f(U.fogOutK, g.fogOutdoorK);
-    glUniform1i(U.debug, m_debug >= 6 ? m_debug : 0); glUniform1f(U.enc, m_hdr ? 0.f : 1.f); glUniform1f(U.specGain, 0.6f); glUniform1f(U.probeGain, g.probeGain);
-    glUniform1f(U.skyGain, g.skyGain);
-    glUniform1f(UT.aurora,g.aurora);
-    glUniform3f(U.moonDir, g.moonDir.x, g.moonDir.y, g.moonDir.z);
-    float lvp[64] = {}, bc[4] = {0.0015f, 0.0015f, 0.0015f, 0.0015f}, bs[4] = {0.005f, 0.005f, 0.005f, 0.005f};
+    std::memset(m_frame.lvp, 0, sizeof m_frame.lvp);
+    for (int i = 0; i < 4; ++i){ m_frame.bc[i] = 0.0015f; m_frame.bs[i] = 0.005f; }
     for (const Shadow& s : m_shadows){
         if (s.slot < 0 || !(shadowMask & (1 << s.slot))) continue;
-        std::copy_n(s.lvp.m, 16, lvp + s.slot*16); bc[s.slot] = s.biasC; bs[s.slot] = s.biasS;
+        std::copy_n(s.lvp.m, 16, m_frame.lvp + s.slot*16); m_frame.bc[s.slot] = s.biasC; m_frame.bs[s.slot] = s.biasS;
     }
-    glUniform1i(U.shadowMask, shadowMask);
-    glUniformMatrix4fv(U.lvp, 4, false, lvp); glUniform4fv(U.biasC, 1, bc); glUniform4fv(U.biasS, 1, bs);
     glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadowTex);
-    glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, m_probeTex ? m_probeTex : m_flatGrey);
-    glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, m_env);
+    bindTex(4, m_probeTex ? m_probeTex : m_flatGrey);
+    bindTex(5, m_env);
+    useSurface(m_debug == 8 || m_debug == 9);
     if (m_debug != 15){
         drawStatic(0,cameraFrustum,reflections);
         drawFurniture(0,cameraFrustum,furnitureVisible);
@@ -1305,8 +1539,9 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
     if (m_debug != 15){
         drawStatic(1,cameraFrustum); drawDynamic(2); drawDynamic(3);
         // Imported glass blends by opacity, not by the last additive sprite's state.
-        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-        U.additive.set(0);
+        useSurface(m_debug == 8 || m_debug == 9);
+        setBlendAdditive(false);
+        m_surf->U.additive.set(0);
         drawFurniture(1,cameraFrustum,furnitureVisible);
     }
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
@@ -1315,85 +1550,109 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
     if (reflections){
         glBindFramebuffer(GL_FRAMEBUFFER,m_fboReflection); glViewport(0,0,hw,hh);
         glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glUseProgram(pReflection);
+        ++m_frameStats.progSwitches;
         glUniform2f(UTrace.res,(float)hw,(float)hh); glUniform2f(UTrace.proj,proj.m[0],proj.m[5]);
         glUniform2f(UTrace.planes,zn*zf/(zf-zn),zf/(zf-zn)); glUniform1f(UTrace.enc,m_hdr ? 0.f : 1.f);
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,m_texC);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,m_texD);
         glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D,m_texReflector);
         glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES,0,3);
+        ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
     }
+    float shaftsGain = g.shafts;
     if (g.shafts > 0.001f && m_debug < 9){
-        glBindFramebuffer(GL_FRAMEBUFFER, m_fboHalf); glViewport(0, 0, hw, hh);
-        glUseProgram(pShaft);
-        glUniform2f(UShaft.res, (float)hw, (float)hh);
         float lp[16] = {}, lc[12] = {};
         int used = 0;
         for (auto* L : m_lightOrder){
             if (used >= 4) break;
-            if (L->directional || L->radius <= 0.f) continue;
+            if (L->directional || L->radius <= 0.f || L->intensity <= 0.01f) continue;
             float w = vp.m[3]*L->pos.x + vp.m[7]*L->pos.y + vp.m[11]*L->pos.z + vp.m[15];
+            if (w <= 0.01f) continue;
             float cx = vp.m[0]*L->pos.x + vp.m[4]*L->pos.y + vp.m[8]*L->pos.z + vp.m[12];
             float cy = vp.m[1]*L->pos.x + vp.m[5]*L->pos.y + vp.m[9]*L->pos.z + vp.m[13];
-            float cz = vp.m[14]*0.f + (vp.m[2]*L->pos.x + vp.m[6]*L->pos.y + vp.m[10]*L->pos.z + vp.m[14]);
-            if (w <= 0.01f) continue;
-            lp[used*4] = cx/w*0.5f + 0.5f; lp[used*4+1] = cy/w*0.5f + 0.5f; lp[used*4+2] = cz/w*0.5f + 0.5f; lp[used*4+3] = 1.f;
+            float sx = cx/w*0.5f + 0.5f, sy = cy/w*0.5f + 0.5f;
+            if (sx < -0.35f || sx > 1.35f || sy < -0.35f || sy > 1.35f) continue;
+            float cz = vp.m[2]*L->pos.x + vp.m[6]*L->pos.y + vp.m[10]*L->pos.z + vp.m[14];
+            lp[used*4] = sx; lp[used*4+1] = sy; lp[used*4+2] = cz/w*0.5f + 0.5f; lp[used*4+3] = 1.f;
             float k = std::min(L->intensity, 4.f) / 4.f;
             lc[used*3] = L->col.x * k; lc[used*3+1] = L->col.y * k; lc[used*3+2] = L->col.z * k;
             used++;
         }
-        glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
-        glUniform4fv(UShaft.l, 4, lp); glUniform3fv(UShaft.lc, 4, lc); glUniform1f(UShaft.gain, 0.014f * g.shafts);
-        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texD);
-        glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+        m_frameStats.shaftLights = used;
+        if (used > 0){
+            glBindFramebuffer(GL_FRAMEBUFFER, m_fboHalf); glViewport(0, 0, hw, hh);
+            glUseProgram(pShaft);
+            ++m_frameStats.progSwitches;
+            glUniform2f(UShaft.res, (float)hw, (float)hh);
+            glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
+            glUniform4fv(UShaft.l, 4, lp); glUniform3fv(UShaft.lc, 4, lc); glUniform1f(UShaft.gain, 0.014f * g.shafts);
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texD);
+            glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+            ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
+        } else {
+            shaftsGain = 0.f;
+            if (m_debug == 4 || m_debug == 17){
+                glBindFramebuffer(GL_FRAMEBUFFER, m_fboHalf);
+                glClearColor(0.f, 0.f, 0.f, 1.f);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
+        }
     }
     // ---- screen-space occlusion (half resolution) and its blur
     if (m_debug == 10){ glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, m_w, m_h); glUseProgram(pPost);
         glUniform1i(UP.reflections,0);
         glUniform1f(UP.shafts, 0.f); glUniform1f(UP.bloom, 0.f); glUniform1f(UP.aoStrength, 0.f); glUniform1f(UP.kuwahara, 0.f); glUniform1f(UP.grain, 0.f);
-        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texC); glDisable(GL_DEPTH_TEST); glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3); glDepthMask(GL_TRUE); return; }
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texC); glDisable(GL_DEPTH_TEST); glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3); glDepthMask(GL_TRUE);
+        ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
+        m_frameStats.cpuDrawMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - drawStart).count();
+        return; }
     if (g.aoStrength > 0.001f){                                           // (a lite frame skips the occlusion and the bloom outright)
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboAo[0]); glViewport(0, 0, hw, hh);
-    glUseProgram(pSsao);
+    glUseProgram(pSsao); ++m_frameStats.progSwitches;
     glUniform2f(UAo.res, (float)hw, (float)hh);
     glUniformMatrix4fv(UAo.proj, 1, false, proj.m);
     glUniform1f(UAo.radius, 0.35f);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texD);
     glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
     for (int i = 0; i < 2; i++){
         int src = i, dst = 1 - i;
         glBindFramebuffer(GL_FRAMEBUFFER, m_fboAo[dst]); glViewport(0, 0, hw, hh);
-        glUseProgram(pAoBlur);
+        glUseProgram(pAoBlur); ++m_frameStats.progSwitches;
         glUniform2f(UAoBlur.res, (float)hw, (float)hh);
         glUniform2f(UAoBlur.dir, i == 0 ? 1.f : 0.f, i == 0 ? 0.f : 1.f);
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texAo[src]);
         glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, m_texD);
         glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+        ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
     }
     }
     // ---- bloom: a bright pass at half resolution, then two Gaussian rounds
     if (g.bloom > 0.001f){
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboBloom[0]); glViewport(0, 0, hw, hh);
-    glUseProgram(pBright);
+    glUseProgram(pBright); ++m_frameStats.progSwitches;
     glUniform2f(UBright.res, (float)hw, (float)hh); glUniform1f(UBright.enc, m_hdr ? 0.f : 1.f);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texC);
     glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
     for (int it = 0; it < 2; it++) for (int axis = 0; axis < 2; axis++){
         int src = (it*2 + axis) % 2 == 0 ? 0 : 1, dst = 1 - src;
         glBindFramebuffer(GL_FRAMEBUFFER, m_fboBloom[dst]); glViewport(0, 0, hw, hh);
-        glUseProgram(pBlur);
+        glUseProgram(pBlur); ++m_frameStats.progSwitches;
         glUniform2f(UBlur.res, (float)hw, (float)hh);
         float step = it == 0 ? 1.f : 2.5f;
         glUniform2f(UBlur.dir, axis == 0 ? step/(float)hw : 0.f, axis == 1 ? step/(float)hh : 0.f);
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texBloom[src]);
         glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+        ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
     }
     }
     // ---- the composite
     glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, m_w, m_h);
-    glUseProgram(pPost);
+    glUseProgram(pPost); ++m_frameStats.progSwitches;
     glUniform2f(UP.res, (float)m_w, (float)m_h); glUniform1f(UP.time, time);
     glUniform1f(UP.exposure, g.exposure); glUniform1f(UP.bloom, g.bloom); glUniform1f(UP.kuwahara, g.kuwahara); glUniform1f(UP.grain, g.grain);
-    glUniform1i(UP.debug, m_debug); glUniform1f(UP.zn, zn); glUniform1f(UP.zf, zf); glUniform1f(UP.enc, m_hdr ? 0.f : 1.f); glUniform1f(UP.aoStrength, g.aoStrength); glUniform1f(UP.shafts, g.shafts);
+    glUniform1i(UP.debug, m_debug); glUniform1f(UP.zn, zn); glUniform1f(UP.zf, zf); glUniform1f(UP.enc, m_hdr ? 0.f : 1.f); glUniform1f(UP.aoStrength, g.aoStrength); glUniform1f(UP.shafts, shaftsGain);
     glUniform1i(UP.reflections,reflections);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, m_texC);
     glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, m_texD);
@@ -1404,5 +1663,7 @@ void Renderer::draw(const Camera& cam, const MeshBuilder& dynamic, const DynRang
     glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,reflections ? m_texReflection : m_flatBlack);
     glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
     glBindVertexArray(m_vaoEmpty); glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++m_frameStats.drawCalls; ++m_frameStats.postDraws;
     glDepthMask(GL_TRUE); glActiveTexture(GL_TEXTURE0);
+    m_frameStats.cpuDrawMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - drawStart).count();
 }

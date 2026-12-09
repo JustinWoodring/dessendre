@@ -22,7 +22,7 @@ em++ "${cpp_flags[@]}" \
   -sSTACK_SIZE=5242880 \
   -sENVIRONMENT=web \
   -sEXPORTED_RUNTIME_METHODS=ccall,FS \
-  -sEXPORTED_FUNCTIONS=_main,_start_game,_chat_submit,_chat_answer,_open_journal_index,_open_journal_file,_open_archive,_curator_open,_examine_exhibit,_mark_read,_close_overlay,_load_deferred_models,_debug_teleport,_debug_look,_debug_info,_debug_view,_debug_grade,_debug_lite \
+  -sEXPORTED_FUNCTIONS=_main,_start_game,_chat_submit,_chat_answer,_open_journal_index,_open_journal_file,_open_archive,_curator_open,_examine_exhibit,_mark_read,_close_overlay,_load_deferred_models,_visit_needs_deferred,_debug_teleport,_debug_look,_debug_info,_debug_profile,_debug_view,_debug_grade,_debug_lite \
   -lembind \
   --preload-file .build/preload@/ \
   "$HERE/src/runtime.cpp" "$HERE/src/render.cpp" "$HERE/src/bake.cpp" "$HERE/src/material.cpp" \

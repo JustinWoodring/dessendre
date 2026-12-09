@@ -6,7 +6,7 @@ then reloads, dies again, and the visitor sees a crash loop. This check estimate
 before a phone ever loads the world, and (with --live) boots it in a phone-sized browser.
 
 Static mode (always): walks the world exactly like tools/pack_web.py stage — direct globs win, then
-the house pack (deferred globs and non-camp models), and everything else is the boot pack — reads each
+the deferred pack (deferred globs and non-boot models), and everything else is the boot pack — reads each
 boot image's pixel dimensions (PNG IHDR, JPEG SOF, GIF, HDR) and projects the renderer's memory with
 the mobile texture cap. Fails when the projection exceeds the budget or a deferred glob matched nothing.
 
@@ -29,8 +29,8 @@ import yaml
 
 
 # ---------------------------------------------------------------- the pack routing, mirroring pack_web.py
-def route(world, direct_rules, deferred_rules, camp):
-    boot, interior, direct, unmatched = [], [], [], list(deferred_rules)
+def route(world, direct_rules, deferred_rules, boot_models):
+    boot, deferred, direct, unmatched = [], [], [], list(deferred_rules)
     roots = ((world / 'assets', 'assets'), (world / 'content', 'content'))
     for root, prefix in roots:
         if not root.is_dir():
@@ -46,16 +46,16 @@ def route(world, direct_rules, deferred_rules, camp):
                 continue
             rel_parts = rel.parts
             model = rel_parts[2] if len(rel_parts) > 3 and rel_parts[:2] == ('assets', 'models') else None
-            house_model = bool(model) and camp is not None and model not in camp
-            camp_model = bool(model) and camp is not None
+            deferred_model = bool(model) and boot_models is not None and model not in boot_models
+            boot_model = bool(model) and boot_models is not None
             rule = next((rule for rule in deferred_rules if fnmatch.fnmatchcase(name, rule)), None)
-            if house_model or (rule and not camp_model):
-                interior.append((name, size))
+            if deferred_model or (rule and not boot_model):
+                deferred.append((name, size))
                 if rule in unmatched:
                     unmatched.remove(rule)
             else:
                 boot.append((name, size))
-    return boot, interior, direct, unmatched
+    return boot, deferred, direct, unmatched
 
 
 # ---------------------------------------------------------------- image dimensions, without decoding
@@ -126,11 +126,11 @@ def capped_decoded(width, height, cap, bytes_per_px=4):
 def audit(world, args):
     cfg = yaml.safe_load((world / 'world.yaml').read_text(encoding='utf-8'))
     loading = cfg.get('loading', {}) if isinstance(cfg, dict) else {}
-    camp = loading.get('campModels')
-    boot, interior, direct, unmatched = route(world, loading.get('direct', []), loading.get('deferred', []), camp)
+    boot_models = loading.get('bootModels')
+    boot, deferred, direct, unmatched = route(world, loading.get('direct', []), loading.get('deferred', []), boot_models)
 
     boot_bytes = sum(size for _, size in boot)
-    interior_bytes = sum(size for _, size in interior)
+    deferred_bytes = sum(size for _, size in deferred)
     images, decoded_sum, largest_full = [], 0, 0
     for name, size in boot:
         boot_path = world / name.lstrip('/')
@@ -154,7 +154,7 @@ def audit(world, args):
     result = {
         'world': world.name,
         'boot_pack_mb': round(boot_bytes / 2**20, 1),
-        'interior_pack_mb': round(interior_bytes / 2**20, 1),
+        'deferred_pack_mb': round(deferred_bytes / 2**20, 1),
         'direct_mb': round(sum(s for _, s in direct) / 2**20, 1),
         'decoded_after_cap_mb': round(decoded_sum / 2**20, 1),
         'projection_mb': round(total_with_margin / 2**20, 1),
@@ -189,7 +189,7 @@ def audit(world, args):
 
 def report(result):
     print(f"mobile profile — {result['world']}: {result['verdict'].upper()}")
-    print(f"  boot pack {result['boot_pack_mb']} MiB · house pack {result['interior_pack_mb']} MiB · "
+    print(f"  boot pack {result['boot_pack_mb']} MiB · deferred pack {result['deferred_pack_mb']} MiB · "
           f"direct {result['direct_mb']} MiB")
     print(f"  decoded after the {result['mobile_cap_px']}px cap: {result['decoded_after_cap_mb']} MiB; "
           f"largest full decode {result['largest_decoded_full_mb']} MiB")

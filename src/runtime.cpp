@@ -29,8 +29,8 @@ static std::vector<GModel> g_models;
 static std::vector<GInstance> g_ginst;
 static std::vector<int> g_deferredModels;
 static size_t g_staticColliders = 0;
-static bool g_housePending = false, g_aniso = false;
-static bool houseAssetsPending(){ return g_housePending; }
+static bool g_deferredPending = false, g_aniso = false;
+static bool deferredAssetsPending(){ return g_deferredPending; }
 static MeshBuilder g_dyn;
 static Grade g_grade, g_gradeHi;
 static ProbeAtlas g_atlas;
@@ -46,7 +46,7 @@ static Player P;
 enum Overlay { OV_NONE = 0, OV_JOURNAL, OV_INDEX, OV_EXAMINE, OV_CURATOR, OV_END, OV_PANEL };
 static int g_overlay = OV_NONE;
 static bool g_started = false, g_lite = false, g_reducedMotion = false, g_readAllSaid = false;
-static double g_last = 0, g_now = 0, g_greetAt = -1, g_fpsT = 0, g_audioListenerAt = 0;
+static double g_last = 0, g_now = 0, g_greetAt = -1, g_fpsT = 0, g_audioListenerAt = 0, g_lastRender = 0;
 static const char* g_arrival_line = nullptr; // points into the world's loaded persona
 static float g_visualTime = 0.f;
 enum Quality { QUALITY_AUTO, QUALITY_HIGH, QUALITY_LOW };
@@ -57,6 +57,9 @@ static int g_autoTier = 0, g_autoFrames = 0, g_autoSlow = 0, g_autoFast = 0;
 static double g_autoTime = 0;
 static double g_guideReplyAt = -1;
 static int g_zone = -1, g_hover = -1, g_frames = 0, g_fps = 0;
+static int g_skippedFrames = 0;
+static bool g_forceRedraw = true;
+static float g_lastFrameMs = 0.f, g_lastTickMs = 0.f, g_lastDynMs = 0.f;
 static float g_baseIntensity[MAX_LIGHTS];
 static std::set<std::string> g_enterSaid;
 static Host& g_host();
@@ -105,6 +108,7 @@ static const char* line(const char* key, const char* fallback){
 // ------------------------------------------------------------------ overlays
 static void openOverlay(int kind){
     g_overlay = kind;
+    g_forceRedraw = true;
     clearInput(); g_hover = -1; jb_prompt(nullptr, nullptr, 0);
     syncAccess();
 }
@@ -691,7 +695,7 @@ static void move(double dt){
         (sp*(float)dt/std::max(1.f, std::sqrt(mf*mf + ms*ms)));
     const V3 prev = P.pos;
     const auto canWalk = [](float x, float z){
-        if (houseAssetsPending() && W.zoneAt && W.zoneAt({x, (W.groundY ? W.groundY(x, z) : 0.f) + 1.62f, z}) > 0) return false;
+        if (deferredAssetsPending() && W.zoneAt && W.zoneAt({x, (W.groundY ? W.groundY(x, z) : 0.f) + 1.62f, z}) > 0) return false;
         return !collide(x, z);
     };
     if (canWalk(P.pos.x + d.x, P.pos.z)) P.pos.x += d.x;
@@ -776,7 +780,7 @@ static void tuneQuality(double dt){
 }
 static void setLiteOn(bool on){
     if (on == g_lite) return;
-    g_lite = on; resetQualitySample(); applyGrade();
+    g_lite = on; g_forceRedraw = true; resetQualitySample(); applyGrade();
     jb_pref_set("lite", on ? "1" : "0"); jb_lite_state(on ? 1 : 0);
     onResizeNow();
 }
@@ -860,6 +864,26 @@ static void setShadowMatrices(V3 eye){
 // ------------------------------------------------------------------ the frame
 static void frame(){
     const double now = emscripten_get_now()*.001;
+    if (jb_page_hidden()){
+        g_last = g_now = now;
+        ++g_skippedFrames;
+        return;
+    }
+    if (!g_forceRedraw){
+        if (g_overlay == OV_END || (g_overlay != OV_NONE && g_reducedMotion)){
+            ++g_skippedFrames;
+            return;
+        }
+        // Cap active play at ~60 Hz on 120+ Hz panels, landing card at ~30 Hz, and overlays at ~10 Hz.
+        const double minInterval = g_overlay != OV_NONE ? 0.095 : (!g_started ? 0.030 : 0.0135);
+        if (g_lastRender > 0.0 && (now - g_lastRender) < minInterval){
+            ++g_skippedFrames;
+            return;
+        }
+    }
+    g_forceRedraw = false;
+    g_lastRender = now;
+    const double frameStart = emscripten_get_now();
     const double frameDt = g_last > 0 ? now - g_last : .016;
     const double dt = std::min(.05, frameDt);
     g_last = g_now = now;
@@ -920,12 +944,17 @@ static void frame(){
     Camera cam{P.eye, P.eye+aim, 1.05f};
     if (W.camera) cam = W.camera((float)dt);
     setShadowMatrices(cam.pos);                                          // the moon's map follows whichever eye is drawing
+    const double afterTick = emscripten_get_now();
+    g_lastTickMs = (float)(afterTick - frameStart);
     // what moves
     g_dyn.v.clear();
     DynRanges r{0, 0, 0, 0};
     if (W.buildDynamic) W.buildDynamic(g_dyn, t, P.yaw, st, r);
     r.total = (int)g_dyn.v.size(); g_dynVerts = r.total;
+    const double afterDyn = emscripten_get_now();
+    g_lastDynMs = (float)(afterDyn - afterTick);
     R.draw(cam, g_dyn, r, t, g_grade);
+    g_lastFrameMs = (float)(emscripten_get_now() - frameStart);
     if (g_arrival_line && now >= g_greetAt && g_overlay == OV_NONE){
         say(g_arrival_line, true);
         g_arrival_line = nullptr;
@@ -964,14 +993,14 @@ EMSCRIPTEN_KEEPALIVE int load_deferred_models(){
         }
         g_models[i] = std::move(candidate);
     }
-    // the house pack can also carry textures that were absent at boot (deferred packing). The world
-    // builds framed documents, portraits and paintings only once their material exists, so when any
-    // arrive the static mesh is rebuilt before the furniture is placed.
+    // the deferred pack can also carry textures that were absent at boot (loading.deferred globs).
+    // The world builds framed documents, portraits and paintings only once their material exists,
+    // so when any arrive the static mesh is rebuilt before the furniture is placed.
     const int loaded = matLoadPending("/assets/");
     if (loaded > 0){
         R.warmTextures();
         matReleaseCpu();
-        if (g_housePending && W.buildStatic){
+        if (g_deferredPending && W.buildStatic){
             MeshBuilder house;
             W.buildStatic(house);
             if (W.prepareActors) W.prepareActors(house);
@@ -980,16 +1009,16 @@ EMSCRIPTEN_KEEPALIVE int load_deferred_models(){
             g_staticColliders = W.cols.size();
         }
     }
-    if (g_housePending){
+    if (g_deferredPending){
         placeFurniture();
-        g_housePending = false;
+        g_deferredPending = false;
         g_deferredModels.clear();
     }
     return 1;
 }
 EMSCRIPTEN_KEEPALIVE void start_game(){
     if (g_started) return;
-    g_started = true; jb_audio_init(); syncAccess();
+    g_started = true; g_forceRedraw = true; jb_audio_init(); syncAccess();
     const char* arrival = line("welcome", "");
     if (!*arrival){
         if (char* visited = jb_pref_get("visited")) free(visited);
@@ -1013,6 +1042,7 @@ EMSCRIPTEN_KEEPALIVE void close_overlay(){
         case OV_PANEL: jb_panel_close(); break;
     }
     g_overlay = OV_NONE;
+    g_forceRedraw = true;
     syncAccess();
 }
 EMSCRIPTEN_KEEPALIVE void return_to_spawn(){
@@ -1041,27 +1071,37 @@ EMSCRIPTEN_KEEPALIVE void visit_look(float dx, float dy){
 }
 EMSCRIPTEN_KEEPALIVE void visit_reduced_motion(int on){
     g_reducedMotion = on != 0;
+    g_forceRedraw = true;
     applyGrade();
 }
 EMSCRIPTEN_KEEPALIVE void visit_quality(int choice){
     if (choice < QUALITY_AUTO || choice > QUALITY_LOW || choice == g_quality) return;
     g_quality = (Quality)choice;
+    g_forceRedraw = true;
     resetQualitySample();
     applyGrade(); onResizeNow();
 }
-// 0: no safe arrival, 1: arrived, 2: interior payload not ready, 3: visitor is in an overlay.
+// 0: no safe arrival, 1: arrived, 2: deferred assets not ready, 3: visitor is in an overlay.
+EMSCRIPTEN_KEEPALIVE int visit_needs_deferred(const char* key){
+    if (!deferredAssetsPending() || !key) return 0;
+    for (int i = 0; W.zones && i < W.nZones; i++){
+        if (W.zones[i].key == key) return i > 0 ? 1 : 0;
+    }
+    return 0;
+}
 EMSCRIPTEN_KEEPALIVE int visit_arrive(const char* key, float x, float z, float yaw, float pitch){
     if (!g_started || g_overlay != OV_NONE) return 3;
     if (!key || !std::isfinite(x) || !std::isfinite(z) || !std::isfinite(yaw) || !std::isfinite(pitch)) return 0;
     int zone = -1;
     for (int i = 0; W.zones && i < W.nZones; i++) if (W.zones[i].key == key){ zone = i; break; }
     if (zone < 0) return 0;
-    if (zone > 0 && houseAssetsPending()) return 2;
+    if (zone > 0 && deferredAssetsPending()) return 2;
     const float gy = W.groundY ? W.groundY(x, z) : 0.f;
     const V3 feet{x, gy, z};
     if (collide(x, z) || (W.zoneAt ? W.zoneAt(feet + V3{0, 1.62f, 0}) : 0) != zone) return 0;
     constexpr float rad = .01745329252f;
     clearInput();
+    g_forceRedraw = true;
     placePlayer(feet, yaw*rad, clampf(pitch*rad, -1.25f, 1.25f));
     syncAccess();
     return 1;
@@ -1079,13 +1119,14 @@ EMSCRIPTEN_KEEPALIVE void mark_read(const char* file){
 }
 EMSCRIPTEN_KEEPALIVE void debug_teleport(float x, float z, float yawDeg){
     clearInput();
+    g_forceRedraw = true;
     placePlayer({x, W.groundY ? W.groundY(x, z) : 0.f, z}, yawDeg*.0174533f, 0.f);
     syncAccess();
 }
-EMSCRIPTEN_KEEPALIVE void debug_look(float pitchDeg, float yawDeg){ P.pitch = pitchDeg*.0174533f; if (yawDeg > -1000.f) P.yaw = yawDeg*.0174533f; }
-EMSCRIPTEN_KEEPALIVE void debug_eye(float y){ P.eye.y = y; }
-EMSCRIPTEN_KEEPALIVE void debug_view(int mode){ R.setDebug(mode); }
-EMSCRIPTEN_KEEPALIVE void debug_grade(float kuwahara, float ao, float shafts, float bloom, float grain){ g_gradeHi.kuwahara = kuwahara; g_gradeHi.aoStrength = ao; g_gradeHi.shafts = shafts; g_gradeHi.bloom = bloom; g_gradeHi.grain = grain; applyGrade(); }
+EMSCRIPTEN_KEEPALIVE void debug_look(float pitchDeg, float yawDeg){ g_forceRedraw = true; P.pitch = pitchDeg*.0174533f; if (yawDeg > -1000.f) P.yaw = yawDeg*.0174533f; }
+EMSCRIPTEN_KEEPALIVE void debug_eye(float y){ g_forceRedraw = true; P.eye.y = y; }
+EMSCRIPTEN_KEEPALIVE void debug_view(int mode){ g_forceRedraw = true; R.setDebug(mode); }
+EMSCRIPTEN_KEEPALIVE void debug_grade(float kuwahara, float ao, float shafts, float bloom, float grain){ g_forceRedraw = true; g_gradeHi.kuwahara = kuwahara; g_gradeHi.aoStrength = ao; g_gradeHi.shafts = shafts; g_gradeHi.bloom = bloom; g_gradeHi.grain = grain; applyGrade(); }
 EMSCRIPTEN_KEEPALIVE int debug_lite(int want){ if (want < 0) setLiteOn(!g_lite); else setLiteOn(want > 0); return g_lite ? 1 : 0; }   // -1 toggles
 EMSCRIPTEN_KEEPALIVE void debug_info(){
     const auto& shadow = R.shadowStats();
@@ -1093,16 +1134,47 @@ EMSCRIPTEN_KEEPALIVE void debug_info(){
     char b[448]; snprintf(b, sizeof b, "dessendre: %d fps · zone %d · eye (%.2f, %.2f, %.2f) yaw %.0f · overlay %d · %zu entries, %zu exhibits · %s %.0f%% · %d dynamic verts · %dx%d · shadow %d drawn/%d reused, %d draws, %d elements", g_fps, g_zone, P.eye.x, P.eye.y, P.eye.z, P.yaw*57.29578f, g_overlay, W.entries.size(), W.exhibits.size(), profile, QUALITY_SCALE[qualityTier()]*100, g_dynVerts, R.width(), R.height(), shadow.layers, shadow.reused, shadow.draws, shadow.elements);
     jb_debug(b);
 }
+EMSCRIPTEN_KEEPALIVE const char* debug_profile(){
+    static std::string out;
+    const auto& fs = R.frameStats();
+    const auto& ss = R.shadowStats();
+    const char* profile = g_lite ? "lite" : g_quality == QUALITY_HIGH ? "high" : g_quality == QUALITY_LOW ? "low" : "auto";
+    char buf[1024];
+    snprintf(buf, sizeof buf,
+        "{\"fps\":%d,\"skippedFrames\":%d,\"zone\":%d,\"overlay\":%d,\"started\":%s,"
+        "\"profile\":\"%s\",\"scalePct\":%.0f,\"width\":%d,\"height\":%d,\"shadowSize\":%d,"
+        "\"frameMs\":%.3f,\"tickMs\":%.3f,\"dynMs\":%.3f,\"drawMs\":%.3f,"
+        "\"drawCalls\":%d,\"triangles\":%d,\"staticDraws\":%d,\"detailDraws\":%d,"
+        "\"furnitureDraws\":%d,\"dynamicDraws\":%d,\"postDraws\":%d,"
+        "\"texBinds\":%d,\"vaoBinds\":%d,\"matApplies\":%d,\"progSwitches\":%d,"
+        "\"shaftLights\":%d,\"activeLights\":%d,\"reflections\":%s,"
+        "\"shadowLayers\":%d,\"shadowReused\":%d,\"shadowDraws\":%d,\"shadowTriangles\":%d,"
+        "\"dynVerts\":%d,\"staticBatches\":%d,\"furnitureInstances\":%zu,\"deferredPending\":%s}",
+        g_fps, g_skippedFrames, g_zone, g_overlay, g_started ? "true" : "false",
+        profile, QUALITY_SCALE[qualityTier()]*100.0, R.width(), R.height(), R.shadowSize(),
+        g_lastFrameMs, g_lastTickMs, g_lastDynMs, fs.cpuDrawMs,
+        fs.drawCalls, fs.triangles, fs.staticDraws, fs.detailDraws,
+        fs.furnitureDraws, fs.dynamicDraws, fs.postDraws,
+        fs.texBinds, fs.vaoBinds, fs.matApplies, fs.progSwitches,
+        fs.shaftLights, fs.activeLights, fs.reflections ? "true" : "false",
+        ss.layers, ss.reused, fs.shadowDraws, fs.shadowTriangles,
+        g_dynVerts, R.staticBatchCount(), g_ginst.size(), g_deferredPending ? "true" : "false");
+    out = buf;
+    return out.c_str();
+}
 }
 
 static EM_BOOL onResize(int, const EmscriptenUiEvent*, void*){
     double w = 0, h = 0; emscripten_get_element_css_size("#canvas", &w, &h);
     if (w <= 0 || h <= 0) return EM_FALSE;
-    // Bound framebuffer memory at native quality, then scale both dimensions together.
-    const double maxDpr = std::min(1.5, std::sqrt(2500000.0/(w*h)));
+    // Bound framebuffer memory by profile, then scale both dimensions together.
+    const double pixelCap = g_quality == QUALITY_HIGH ? 2500000.0 : 1650000.0;
+    const double dprCap = g_quality == QUALITY_HIGH ? 1.5 : 1.25;
+    const double maxDpr = std::min(dprCap, std::sqrt(pixelCap/(w*h)));
     const double dpr = std::min(emscripten_get_device_pixel_ratio(), maxDpr)*QUALITY_SCALE[qualityTier()];
     const int Wd = std::max(1, (int)std::round(w*dpr)), Hd = std::max(1, (int)std::round(h*dpr));
     if (Wd == R.width() && Hd == R.height()) return EM_FALSE;
+    g_forceRedraw = true;
     emscripten_set_canvas_element_size("#canvas", Wd, Hd);
     R.resize(Wd, Hd);
     return EM_FALSE;
@@ -1111,7 +1183,16 @@ static EM_BOOL onResize(int, const EmscriptenUiEvent*, void*){
 int main(){
     setvbuf(stdout, nullptr, _IONBF, 0);
     P.pos = W.spawn; P.eye = W.spawn + V3{0, 1.62f, 0}; P.yaw = W.spawnYaw;
-    EmscriptenWebGLContextAttributes a; emscripten_webgl_init_context_attributes(&a); a.majorVersion = 2; a.antialias = EM_FALSE; a.alpha = EM_FALSE; a.powerPreference = EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE;
+    g_reducedMotion = jb_reduced_motion() != 0;
+    g_autoTier = jb_touch_controls() ? 2 : 0;
+    if (char* v = jb_pref_get("quality")){
+        if (!std::strcmp(v, "high")) g_quality = QUALITY_HIGH;
+        else if (!std::strcmp(v, "low")) g_quality = QUALITY_LOW;
+        free(v);
+    }
+    if (char* v = jb_pref_get("lite")){ g_lite = *v == '1'; free(v); }
+    EmscriptenWebGLContextAttributes a; emscripten_webgl_init_context_attributes(&a); a.majorVersion = 2; a.antialias = EM_FALSE; a.alpha = EM_FALSE;
+    a.powerPreference = g_quality == QUALITY_HIGH ? EM_WEBGL_POWER_PREFERENCE_HIGH_PERFORMANCE : EM_WEBGL_POWER_PREFERENCE_DEFAULT;
     EMSCRIPTEN_WEBGL_CONTEXT_HANDLE ctx = emscripten_webgl_create_context("#canvas", &a);
     if (ctx <= 0 || emscripten_webgl_make_context_current(ctx) != EMSCRIPTEN_RESULT_SUCCESS){
         jb_world_unavailable("This device could not open WebGL2."); return 1;
@@ -1119,7 +1200,8 @@ int main(){
     emscripten_webgl_enable_extension(ctx, "EXT_color_buffer_float");
     g_aniso = emscripten_webgl_enable_extension(ctx,"EXT_texture_filter_anisotropic");
     std::string env = W.envHdr && *W.envHdr ? std::string("/assets/") + W.envHdr : std::string();
-    if (!R.init(env.empty() ? nullptr : env.c_str())){ jb_world_unavailable("The renderer could not start."); return 1; }
+    const int shadowSize = g_quality == QUALITY_HIGH ? 2048 : 1024;
+    if (!R.init(env.empty() ? nullptr : env.c_str(), shadowSize)){ jb_world_unavailable("The renderer could not start."); return 1; }
     setenv("DESSENDRE_CONTENT", "/content", 1);
     // the page's bundle flags a boot pack that deferred files into its house pack (pack_web.py)
     if (EM_ASM_INT({ return (typeof window.DessendreBundle === 'object' && !!window.DessendreBundle.deferredAssets) ? 1 : 0; }))
@@ -1147,7 +1229,7 @@ int main(){
         W.buildDetails(details, DetailPass::Display);
         R.setDetails(details);
     }
-    if (FILE* marker = fopen("/assets/interior.pending", "rb")) { g_housePending = true; fclose(marker); }
+    if (FILE* marker = fopen("/assets/deferred.pending", "rb")) { g_deferredPending = true; fclose(marker); }
     g_staticColliders = W.cols.size();
     g_models.resize(W.models.size());
     std::vector<bool> attempted(W.models.size());
@@ -1156,7 +1238,7 @@ int main(){
         attempted[fi.model] = true;
         const auto& def = W.models[fi.model];
         const std::string dir = std::string("/assets/models/") + def.dir;
-        if (g_housePending){
+        if (g_deferredPending){
             if (FILE* f = fopen((dir + "/" + def.dir + "_1k.gltf").c_str(), "rb")) fclose(f);
             else { g_deferredModels.push_back(fi.model); continue; }
         }
@@ -1167,6 +1249,7 @@ int main(){
     if (probesLoad("/assets/bake/probes.bin", g_atlas)) printf("dessendre: probes %dx%d, %zu grids\n", g_atlas.w, g_atlas.h, g_atlas.grids.size());
     else printf("dessendre: no probes.bin — the house is lit by its lamps alone (run the bake)\n");
     R.setProbes(g_atlas);
+    g_atlas.px.clear(); g_atlas.px.shrink_to_fit();
     R.setZones(W.zones, W.nZones);
     for (int i = 0; i < W.nlights && i < MAX_LIGHTS; i++) g_baseIntensity[i] = W.lights[i].intensity;
     R.setLights(W.lights, W.nlights);
@@ -1176,14 +1259,6 @@ int main(){
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, onKeyUp);
     emscripten_set_mousemove_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, onMouseMove);
     emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, onResize);
-    g_reducedMotion = jb_reduced_motion() != 0;
-    g_autoTier = jb_touch_controls() ? 2 : 0;
-    if (char* v = jb_pref_get("quality")){
-        if (!std::strcmp(v, "high")) g_quality = QUALITY_HIGH;
-        else if (!std::strcmp(v, "low")) g_quality = QUALITY_LOW;
-        free(v);
-    }
-    if (char* v = jb_pref_get("lite")){ g_lite = *v == '1'; free(v); }
     applyGrade();
     jb_lite_state(g_lite);
     onResizeNow();

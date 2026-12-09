@@ -129,15 +129,15 @@ struct MeshBuilder {
     void rect(int axis, float pos, float a0, float a1, float b0, float b1, float sign, float mat, float cell = 0.f){
         int na = cell > 0.f ? (int)std::ceil((a1 - a0) / cell) : 1, nb = cell > 0.f ? (int)std::ceil((b1 - b0) / cell) : 1;
         if (na < 1) na = 1; if (nb < 1) nb = 1;
+        const V3 n = axis == 0 ? V3{sign,0,0} : axis == 1 ? V3{0,0,sign} : V3{0,sign,0};
+        auto P = [&](float a, float b) -> V3 { return axis == 0 ? V3{pos, b, a} : axis == 1 ? V3{a, b, pos} : V3{a, pos, b}; };
+        const V3 wn = norm(cross(P(a1, b0) - P(a0, b0), P(a1, b1) - P(a0, b0)));
+        const bool flip = dot(wn, n) < 0.f;
         for (int i = 0; i < na; i++) for (int j = 0; j < nb; j++){
             float u0 = mixf(a0, a1, float(i)/na), u1 = mixf(a0, a1, float(i+1)/na);
             float v0 = mixf(b0, b1, float(j)/nb), v1 = mixf(b0, b1, float(j+1)/nb);
-            V3 n = axis == 0 ? V3{sign,0,0} : axis == 1 ? V3{0,0,sign} : V3{0,sign,0};
-            auto P = [&](float a, float b) -> V3 { return axis == 0 ? V3{pos, b, a} : axis == 1 ? V3{a, b, pos} : V3{a, pos, b}; };
-            // wind so the face normal agrees with n
             V3 p00 = P(u0,v0), p10 = P(u1,v0), p11 = P(u1,v1), p01 = P(u0,v1);
-            V3 wn = norm(cross(p10 - p00, p11 - p00));
-            if (dot(wn, n) < 0.f) quad(p10, p00, p01, p11, n, 0,0,1,1,mat); else quad(p00, p10, p11, p01, n, 0,0,1,1,mat);
+            if (flip) quad(p10, p00, p01, p11, n, 0,0,1,1,mat); else quad(p00, p10, p11, p01, n, 0,0,1,1,mat);
         }
     }
     void cyl(V3 base, float r, float h, int seg, float mat, bool caps = true){
